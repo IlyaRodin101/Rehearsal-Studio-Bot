@@ -4,12 +4,13 @@ import java.util.ArrayList;
 import java.util.List;
 import java.util.Optional;
 import ru.urfu.echobot.bot.Bot;
-import ru.urfu.echobot.model.TelegramUser;
+import ru.urfu.echobot.model.User;
+import ru.urfu.echobot.model.UserRole;
+import ru.urfu.echobot.repository.UserRepository;
 import ru.urfu.echobot.service.Button;
 import ru.urfu.echobot.service.GenericStateMachine;
-import ru.urfu.echobot.service.UserDirectory;
 
-/// Показывает список администраторов и добавляет или удаляет их по имени Telegram.
+/// Показывает список администраторов и добавляет или удаляет их по имени пользователя.
 final class OwnerAdministratorService {
     /// Текст кнопки добавления.
     private static final String ADD_TEXT = "Добавить";
@@ -22,7 +23,7 @@ final class OwnerAdministratorService {
     /// Callback удаления администратора.
     private static final String REMOVE_CALLBACK = "owner:adminremove:";
     /// Приглашение ввести имя нового администратора.
-    private static final String ADD_PROMPT = "Введите @имя пользователя в Telegram. "
+    private static final String ADD_PROMPT = "Введите имя пользователя. "
             + "Человек должен хотя бы раз написать боту.";
     /// Начало уведомления об администраторе.
     private static final String ADMIN_PREFIX = "Администратор ";
@@ -31,8 +32,8 @@ final class OwnerAdministratorService {
     /// Число кнопок администраторов в строке.
     private static final int ADMINS_PER_ROW = 2;
 
-    /// Справочник известных пользователей и администраторов.
-    private final UserDirectory directory;
+    /// Справочник пользователей и их ролей.
+    private final UserRepository users;
     /// Сессии владельцев.
     private final OwnerSessions sessions;
     /// Проверка прав владельца.
@@ -44,15 +45,15 @@ final class OwnerAdministratorService {
 
     /// Создаёт сервис управления администраторами.
     ///
-    /// @param directory    справочник известных пользователей и администраторов
+    /// @param users        справочник пользователей и их ролей
     /// @param sessions     сессии владельцев
     /// @param access       проверка прав владельца
     /// @param messaging    сообщения и клавиатуры
     /// @param stateMachine автомат состояний владельца
-    OwnerAdministratorService(UserDirectory directory, OwnerSessions sessions, OwnerAccess access,
+    OwnerAdministratorService(UserRepository users, OwnerSessions sessions, OwnerAccess access,
                               OwnerMessaging messaging,
                               GenericStateMachine<OwnerState, OwnerEvent> stateMachine) {
-        this.directory = directory;
+        this.users = users;
         this.sessions = sessions;
         this.access = access;
         this.messaging = messaging;
@@ -84,7 +85,7 @@ final class OwnerAdministratorService {
         }
     }
 
-    /// Добавляет администратора по введённому имени Telegram.
+    /// Добавляет администратора по введённому имени пользователя.
     ///
     /// @param userId идентификатор владельца
     /// @param text   введённое имя пользователя
@@ -106,7 +107,7 @@ final class OwnerAdministratorService {
     /// @param bot    бот для отправки
     void beginRemove(long userId, Bot bot) {
         if (access.requireOwner(userId, bot)) {
-            List<TelegramUser> administrators = directory.administrators();
+            List<User> administrators = users.findAdministrators();
             if (administrators.isEmpty()) {
                 sendList(userId, bot, NO_ADMINISTRATORS);
             } else {
@@ -118,18 +119,18 @@ final class OwnerAdministratorService {
     /// Удаляет выбранного администратора.
     ///
     /// @param userId  идентификатор владельца
-    /// @param adminId Telegram ID администратора
+    /// @param adminId идентификатор администратора
     /// @param bot     бот для отправки
     void remove(long userId, long adminId, Bot bot) {
         if (access.requireOwner(userId, bot)) {
-            Optional<TelegramUser> administrator = directory.administrators().stream()
+            Optional<User> administrator = users.findAdministrators().stream()
                     .filter(user -> user.id() == adminId)
                     .findFirst();
             if (administrator.isEmpty()) {
                 sendList(userId, bot, "Администратор не найден.");
             } else {
-                directory.removeAdministrator(adminId);
-                sendList(userId, bot, ADMIN_PREFIX + administrator.get().mention() + " удалён.");
+                users.assignRole(adminId, UserRole.USER);
+                sendList(userId, bot, ADMIN_PREFIX + administrator.get().displayName() + " удалён.");
             }
         }
     }
@@ -140,14 +141,16 @@ final class OwnerAdministratorService {
     /// @param text   введённое имя пользователя
     /// @param bot    бот для отправки
     private void addByUsername(long userId, String text, Bot bot) {
-        Optional<TelegramUser> user = directory.findByUsername(text);
+        Optional<User> user = users.findByUsername(text);
         if (user.isEmpty()) {
             messaging.send(bot, userId, notFoundText(text), messaging.choices(messaging.button(
                     OwnerMessaging.BACK_TEXT, ADMINS_CALLBACK)));
         } else {
-            directory.addAdministrator(user.get());
+            if (!user.get().role().isOwner()) {
+                users.assignRole(user.get().id(), UserRole.ADMIN);
+            }
             stateMachine.reset(sessions.get(userId), OwnerState.IDLE);
-            sendList(userId, bot, ADMIN_PREFIX + user.get().mention() + " добавлен.");
+            sendList(userId, bot, ADMIN_PREFIX + user.get().displayName() + " добавлен.");
         }
     }
 
@@ -156,10 +159,10 @@ final class OwnerAdministratorService {
     /// @param userId         идентификатор владельца
     /// @param bot            бот для отправки
     /// @param administrators администраторы
-    private void sendRemoveChoices(long userId, Bot bot, List<TelegramUser> administrators) {
+    private void sendRemoveChoices(long userId, Bot bot, List<User> administrators) {
         List<List<Button>> rows = new ArrayList<>();
-        for (TelegramUser administrator : administrators) {
-            messaging.addButton(rows, messaging.button(administrator.mention(),
+        for (User administrator : administrators) {
+            messaging.addButton(rows, messaging.button(administrator.displayName(),
                     REMOVE_CALLBACK + administrator.id()), ADMINS_PER_ROW);
         }
         rows.add(messaging.row(messaging.button(OwnerMessaging.BACK_TEXT, ADMINS_CALLBACK)));
@@ -173,7 +176,7 @@ final class OwnerAdministratorService {
     /// @param notice уведомление перед списком или null
     private void sendList(long userId, Bot bot, String notice) {
         stateMachine.reset(sessions.get(userId), OwnerState.IDLE);
-        String list = administratorsText(directory.administrators());
+        String list = administratorsText(users.findAdministrators());
         String text = notice == null ? list : notice + "\n\n" + list;
         messaging.send(bot, userId, text, List.of(messaging.row(
                 messaging.button(ADD_TEXT, "owner:adminadd"),
@@ -185,11 +188,11 @@ final class OwnerAdministratorService {
     ///
     /// @param administrators администраторы
     /// @return текст со списком или сообщение об их отсутствии
-    private String administratorsText(List<TelegramUser> administrators) {
+    private String administratorsText(List<User> administrators) {
         String text = NO_ADMINISTRATORS;
         if (!administrators.isEmpty()) {
             String names = administrators.stream()
-                    .map(TelegramUser::mention)
+                    .map(User::displayName)
                     .reduce((first, second) -> first + ", " + second)
                     .orElse("");
             text = "Администраторы: " + names + ".";

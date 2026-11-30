@@ -10,14 +10,13 @@ import ru.urfu.echobot.bot.Bot;
 import ru.urfu.echobot.model.Base;
 import ru.urfu.echobot.model.Booking;
 import ru.urfu.echobot.model.Room;
-import ru.urfu.echobot.model.TelegramUser;
+import ru.urfu.echobot.model.User;
 import ru.urfu.echobot.repository.BaseRepository;
 import ru.urfu.echobot.repository.BookingRepository;
 import ru.urfu.echobot.repository.RoomRepository;
+import ru.urfu.echobot.repository.UserRepository;
 import ru.urfu.echobot.service.Button;
 import ru.urfu.echobot.service.Message;
-import ru.urfu.echobot.service.StaffAccess;
-import ru.urfu.echobot.service.UserDirectory;
 
 /// Отменяет записи от имени администратора или владельца и уведомляет участников.
 public final class ScheduleCancellationService {
@@ -72,10 +71,8 @@ public final class ScheduleCancellationService {
     private final BookingRepository bookingRepository;
     /// Правила бронирования.
     private final BookingRules rules;
-    /// Права владельцев и администраторов.
-    private final StaffAccess staffAccess;
-    /// Справочник известных пользователей и администраторов.
-    private final UserDirectory userDirectory;
+    /// Пользователи и их роли.
+    private final UserRepository users;
     /// Рассылка уведомлений подписчикам.
     private final HotSlotNotifier notifier;
     /// Форматер дат и времени.
@@ -89,32 +86,29 @@ public final class ScheduleCancellationService {
     /// @param roomRepository    хранилище залов
     /// @param bookingRepository хранилище броней
     /// @param rules             правила бронирования
-    /// @param staffAccess       права владельцев и администраторов
-    /// @param userDirectory     справочник известных пользователей и администраторов
+    /// @param users             пользователи и их роли
     /// @param notifier          рассылка уведомлений подписчикам
     public ScheduleCancellationService(BaseRepository baseRepository, RoomRepository roomRepository,
                                        BookingRepository bookingRepository, BookingRules rules,
-                                       StaffAccess staffAccess, UserDirectory userDirectory,
-                                       HotSlotNotifier notifier) {
+                                       UserRepository users, HotSlotNotifier notifier) {
         this.baseRepository = baseRepository;
         this.roomRepository = roomRepository;
         this.bookingRepository = bookingRepository;
         this.rules = rules;
-        this.staffAccess = staffAccess;
-        this.userDirectory = userDirectory;
+        this.users = users;
         this.notifier = notifier;
     }
 
     /// Отменяет запись без проверки неустойки.
     ///
-    /// @param cancellerId Telegram ID администратора или владельца
+    /// @param cancellerId идентификатор администратора или владельца
     /// @param baseId      идентификатор базы
     /// @param roomId      идентификатор зала
     /// @param startKey    ключ времени начала из callback-кнопки
     /// @param bot         бот для отправки уведомлений
     /// @return true, если запись удалена
     public boolean cancel(long cancellerId, long baseId, long roomId, @NotNull String startKey, @NotNull Bot bot) {
-        if (!staffAccess.isStaff(cancellerId)) {
+        if (!users.roleOf(cancellerId).isStaff()) {
             send(bot, cancellerId, UNAVAILABLE, List.of());
             return false;
         }
@@ -150,7 +144,7 @@ public final class ScheduleCancellationService {
 
     /// Проверяет и удаляет найденную запись, отправляя уведомления.
     ///
-    /// @param cancellerId  Telegram ID отменившего
+    /// @param cancellerId  идентификатор отменившего
     /// @param cancellation найденная запись с базой и залом
     /// @param bot          бот для отправки сообщений
     /// @return true, если запись удалена
@@ -176,7 +170,7 @@ public final class ScheduleCancellationService {
 
     /// Отправляет клиенту уведомление об отмене его записи.
     ///
-    /// @param cancellerId Telegram ID отменившего
+    /// @param cancellerId идентификатор отменившего
     /// @param base        база записи
     /// @param room        зал записи
     /// @param booking     отменённая запись
@@ -185,14 +179,14 @@ public final class ScheduleCancellationService {
         if (booking.userId() == cancellerId) {
             return;
         }
-        String headline = staffAccess.isOwner(cancellerId) ? OWNER_CANCELLED_CLIENT : ADMIN_CANCELLED_CLIENT;
+        String headline = users.roleOf(cancellerId).isOwner() ? OWNER_CANCELLED_CLIENT : ADMIN_CANCELLED_CLIENT;
         List<String> lines = List.of(headline, bookingLine(base, room, booking), CHOOSE_ANOTHER_TIME);
         send(bot, booking.userId(), String.join(NEWLINE, lines), clientKeyboard());
     }
 
     /// Отправляет владельцу базы сведения об отменённой чужой записи.
     ///
-    /// @param cancellerId Telegram ID отменившего
+    /// @param cancellerId идентификатор отменившего
     /// @param base        база записи
     /// @param room        зал записи
     /// @param booking     отменённая запись
@@ -213,16 +207,14 @@ public final class ScheduleCancellationService {
 
     /// Возвращает первую строку уведомления владельцу в зависимости от роли отменившего.
     ///
-    /// @param cancellerId Telegram ID отменившего
+    /// @param cancellerId идентификатор отменившего
     /// @return первая строка уведомления
     private String cancellerHeadline(long cancellerId) {
-        if (staffAccess.isOwner(cancellerId)) {
+        if (users.roleOf(cancellerId).isOwner()) {
             return OWNER_CANCELLED_OWNER;
         }
-        return userDirectory.administrators().stream()
-                .filter(user -> user.id() == cancellerId)
-                .findFirst()
-                .map(TelegramUser::mention)
+        return users.findById(cancellerId)
+                .map(User::displayName)
                 .map(mention -> ADMIN_CANCELLED_OWNER + mention + CANCELLED_OWNER_CONTINUATION)
                 .orElse("Администратор отменил запись:");
     }

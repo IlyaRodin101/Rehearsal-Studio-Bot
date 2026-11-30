@@ -12,14 +12,12 @@ import java.util.stream.Collectors;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import ru.urfu.echobot.bot.TelegramBot;
-import ru.urfu.echobot.repository.SqliteAdministratorRepository;
 import ru.urfu.echobot.repository.SqliteBaseRepository;
 import ru.urfu.echobot.repository.SqliteBookingRepository;
 import ru.urfu.echobot.repository.SqliteDatabase;
 import ru.urfu.echobot.repository.SqliteRoomRepository;
 import ru.urfu.echobot.repository.SqliteSubscriptionRepository;
 import ru.urfu.echobot.repository.SqliteUserRepository;
-import ru.urfu.echobot.service.UserDirectory;
 import ru.urfu.echobot.service.booking.BookingMessageProcessingService;
 import ru.urfu.echobot.service.booking.BookingRules;
 import ru.urfu.echobot.service.MessageProcessingService;
@@ -28,7 +26,7 @@ import ru.urfu.echobot.service.MessageProcessingService;
 final class Application {
     /// Имя переменной окружения с токеном бота.
     private static final String TELEGRAM_TOKEN = "TELEGRAM_TOKEN";
-    /// Имя переменной окружения со списком Telegram ID владельцев.
+    /// Имя переменной окружения со списком идентификаторов владельцев.
     private static final String OWNER_IDS = "OWNER_IDS";
     /// Путь к файлу SQLite по умолчанию.
     private static final String DEFAULT_DATABASE_PATH = "bookings.db";
@@ -67,15 +65,16 @@ final class Application {
     /// @param configuration настройки приложения
     /// @return сервис обработки сообщений
     private MessageProcessingService createService(SqliteDatabase database, Map<String, String> configuration) {
+        Set<Long> ownerIds = parseOwnerIds(configuration.get(OWNER_IDS));
+        SqliteUserRepository users = new SqliteUserRepository(database);
+        users.syncOwners(ownerIds);
         return new BookingMessageProcessingService(
                 new SqliteBaseRepository(database),
                 new SqliteRoomRepository(database),
                 new SqliteBookingRepository(database),
                 new BookingRules(Clock.systemUTC()),
-                parseOwnerIds(configuration.get(OWNER_IDS)),
                 new SqliteSubscriptionRepository(database),
-                new UserDirectory(new SqliteUserRepository(database),
-                        new SqliteAdministratorRepository(database)));
+                users);
     }
 
     /// Возвращает путь к файлу базы данных.
@@ -131,7 +130,7 @@ final class Application {
         return value;
     }
 
-    /// Разбирает список Telegram ID владельцев.
+    /// Разбирает список идентификаторов владельцев.
     ///
     /// @param value строка со списком идентификаторов через запятую
     /// @return неизменяемое множество идентификаторов
@@ -146,7 +145,7 @@ final class Application {
                     .map(Long::parseLong)
                     .collect(Collectors.toUnmodifiableSet());
         } catch (NumberFormatException exception) {
-            throw new IllegalArgumentException("OWNER_IDS должен быть списком Telegram ID через запятую",
+            throw new IllegalArgumentException("OWNER_IDS должен быть списком идентификаторов через запятую",
                     exception);
         }
     }

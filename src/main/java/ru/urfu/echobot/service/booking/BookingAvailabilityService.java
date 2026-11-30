@@ -14,7 +14,7 @@ import ru.urfu.echobot.model.Room;
 import ru.urfu.echobot.repository.BookingRepository;
 import ru.urfu.echobot.repository.RoomRepository;
 
-/// Вычисляет доступные для бронирования даты и часы, не формируя сообщения Telegram.
+/// Вычисляет доступные для бронирования даты и часы, не формируя сообщения мессенджера.
 public final class BookingAvailabilityService {
     /// Репозиторий залов.
     private final RoomRepository roomRepository;

@@ -17,11 +17,12 @@ import ru.urfu.echobot.bot.DummyBot;
 import ru.urfu.echobot.model.Base;
 import ru.urfu.echobot.model.OpeningHours;
 import ru.urfu.echobot.model.Room;
+import ru.urfu.echobot.model.UserRole;
 import ru.urfu.echobot.repository.SqliteBaseRepository;
 import ru.urfu.echobot.repository.SqliteDatabase;
 import ru.urfu.echobot.repository.SqliteRoomRepository;
+import ru.urfu.echobot.repository.SqliteUserRepository;
 import ru.urfu.echobot.service.Button;
-import ru.urfu.echobot.service.UserDirectory;
 
 /// Tests owner access controls and configuration flows.
 final class OwnerManagementServiceTest {
@@ -32,6 +33,8 @@ final class OwnerManagementServiceTest {
     private Path temporaryDirectory;
     private SqliteBaseRepository bases;
     private SqliteRoomRepository rooms;
+    private SqliteDatabase database;
+    private SqliteUserRepository users;
     private OwnerManagementService service;
     private DummyBot bot;
 
@@ -39,13 +42,15 @@ final class OwnerManagementServiceTest {
     void setUp() {
         Map<DayOfWeek, OpeningHours> schedule = new EnumMap<>(DayOfWeek.class);
         schedule.put(DayOfWeek.MONDAY, new OpeningHours(9, 24));
-        SqliteDatabase database = new SqliteDatabase(temporaryDirectory.resolve("bookings.db").toString());
+        database = new SqliteDatabase(temporaryDirectory.resolve("bookings.db").toString());
         bases = new SqliteBaseRepository(database);
         rooms = new SqliteRoomRepository(database);
+        users = new SqliteUserRepository(database);
+        users.syncOwners(Set.of(OWNER, OTHER_OWNER));
         Base base = bases.save(new Base(0, OWNER, "Центр", "Ленина, 1",
                 "Europe/Moscow", 2, "Оборудование", schedule));
         rooms.save(new Room(0, base.id(), "Зал 1", false));
-        service = new OwnerManagementService(bases, rooms, Set.of(OWNER, OTHER_OWNER));
+        service = new OwnerManagementService(bases, rooms, users);
         bot = new DummyBot();
     }
 
@@ -161,17 +166,16 @@ final class OwnerManagementServiceTest {
     /// Владелец добавляет администратора по имени пользователя и удаляет его из списка.
     @Test
     void ownerCanAddAndRemoveAdministratorByUsername() {
-        UserDirectory directory = UserDirectory.inMemory();
-        directory.remember(200, "@Ivan_Admin");
-        OwnerManagementService adminService = new OwnerManagementService(bases, rooms, Set.of(OWNER), directory);
+        users.remember(200, "@Ivan_Admin");
+        OwnerManagementService adminService = new OwnerManagementService(bases, rooms, users);
 
         adminService.handleCallback(OWNER, "owner:admins".split(":"), bot);
         assertEquals("Администраторов пока нет.", lastText());
 
         adminService.handleCallback(OWNER, "owner:adminadd".split(":"), bot);
-        assertTrue(lastText().startsWith("Введите @имя пользователя"));
+        assertTrue(lastText().startsWith("Введите имя пользователя"));
         adminService.handleText(OWNER, "@ivan_admin", bot);
-        assertTrue(directory.isAdministrator(200));
+        assertEquals(UserRole.ADMIN, users.roleOf(200));
         assertTrue(lastText().contains("Администратор @ivan_admin добавлен."));
         assertTrue(lastText().contains("Администраторы: @ivan_admin."));
 
@@ -182,15 +186,14 @@ final class OwnerManagementServiceTest {
                 .findFirst()
                 .orElseThrow();
         adminService.handleCallback(OWNER, callback.split(":"), bot);
-        assertFalse(directory.isAdministrator(200));
+        assertEquals(UserRole.USER, users.roleOf(200));
         assertTrue(lastText().contains("Администратор @ivan_admin удалён."));
     }
 
     /// Имя пользователя, который не писал боту, нельзя добавить в администраторы.
     @Test
     void ownerCannotAddUnknownAdministrator() {
-        OwnerManagementService adminService = new OwnerManagementService(bases, rooms, Set.of(OWNER),
-                UserDirectory.inMemory());
+        OwnerManagementService adminService = new OwnerManagementService(bases, rooms, ownerOnlyUsers());
 
         adminService.handleCallback(OWNER, "owner:adminadd".split(":"), bot);
         adminService.handleText(OWNER, "@unknown_user", bot);
@@ -202,12 +205,20 @@ final class OwnerManagementServiceTest {
     /// Не владелец не может открыть список администраторов.
     @Test
     void nonOwnerCannotManageAdministrators() {
-        OwnerManagementService adminService = new OwnerManagementService(bases, rooms, Set.of(OWNER),
-                UserDirectory.inMemory());
+        OwnerManagementService adminService = new OwnerManagementService(bases, rooms, ownerOnlyUsers());
 
         adminService.handleCallback(OTHER_OWNER, "owner:admins".split(":"), bot);
 
         assertEquals("Действие недоступно.", lastText());
+    }
+
+    /// Возвращает хранилище пользователей, где владельцем назначен только основной владелец.
+    ///
+    /// @return хранилище с одним владельцем
+    private SqliteUserRepository ownerOnlyUsers() {
+        SqliteUserRepository ownerOnly = new SqliteUserRepository(database);
+        ownerOnly.syncOwners(Set.of(OWNER));
+        return ownerOnly;
     }
 
     @Test

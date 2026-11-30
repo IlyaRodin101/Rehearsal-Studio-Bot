@@ -145,7 +145,7 @@ public final class BookingCancellationService {
     ///
     /// @param item   отменённая запись с базой и залом
     /// @param free   true, если отмена бесплатная
-    /// @param userId Telegram ID клиента, отменившего запись
+    /// @param userId идентификатор клиента, отменившего запись
     /// @param bot    бот для отправки сообщения
     private void notifyOwner(UpcomingBooking item, boolean free, long userId, Bot bot) {
         Booking booking = item.booking();
@@ -158,7 +158,7 @@ public final class BookingCancellationService {
                 + formatter.dateTime(booking.start()) + "-"
                 + formatter.endTime(booking.start(), booking.end()) + LINE_END
                 + "Клиент: " + booking.customerName() + ", " + booking.phone() + LINE_END
-                + "Telegram ID: " + userId + LINE_END
+                + "ID пользователя: " + userId + LINE_END
                 + "Комментарий: " + comment;
         bot.sendMessage(new Message(text, null, List.of()), item.base().ownerId());
     }

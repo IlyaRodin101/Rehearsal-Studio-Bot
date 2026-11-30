@@ -8,7 +8,7 @@ import org.jetbrains.annotations.NotNull;
 /// Репетиционная база.
 ///
 /// @param id                    идентификатор базы
-/// @param ownerId               Telegram ID владельца базы
+/// @param ownerId               идентификатор владельца базы
 /// @param name                  название базы
 /// @param address               адрес базы
 /// @param timezone              часовой пояс базы, например Europe/Moscow
@@ -45,7 +45,7 @@ public record Base(long id, long ownerId, @NotNull String name, @NotNull String 
     /// Совместимость с базами, созданными в Задаче 2 до появления правил отмены.
     ///
     /// @param id               идентификатор базы
-    /// @param ownerId          Telegram ID владельца базы
+    /// @param ownerId          идентификатор владельца базы
     /// @param name             название базы
     /// @param address          адрес базы
     /// @param timezone         часовой пояс базы

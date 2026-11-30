@@ -11,7 +11,7 @@ import java.util.List;
 import ru.urfu.echobot.bot.Bot;
 import ru.urfu.echobot.model.Base;
 import ru.urfu.echobot.repository.BaseRepository;
-import ru.urfu.echobot.service.StaffAccess;
+import ru.urfu.echobot.repository.UserRepository;
 
 /// Показывает кнопки выбора месяца, недели и дня бронирования.
 public final class BookingDateSelectionService {
@@ -36,8 +36,8 @@ public final class BookingDateSelectionService {
     private final BookingAvailabilityService availabilityService;
     /// Правила бронирования.
     private final BookingRules rules;
-    /// Права владельцев и администраторов.
-    private final StaffAccess staffAccess;
+    /// Пользователи и их роли.
+    private final UserRepository users;
     /// Фабрика клавиатур.
     private final BookingKeyboardFactory keyboards = new BookingKeyboardFactory();
     /// Форматер дат.
@@ -48,14 +48,14 @@ public final class BookingDateSelectionService {
     /// @param baseRepository      хранилище баз
     /// @param availabilityService проверка доступности
     /// @param rules               правила бронирования
-    /// @param staffAccess         права владельцев и администраторов
+    /// @param users               пользователи и их роли
     public BookingDateSelectionService(BaseRepository baseRepository,
                                        BookingAvailabilityService availabilityService,
-                                       BookingRules rules, StaffAccess staffAccess) {
+                                       BookingRules rules, UserRepository users) {
         this.baseRepository = baseRepository;
         this.availabilityService = availabilityService;
         this.rules = rules;
-        this.staffAccess = staffAccess;
+        this.users = users;
     }
 
     /// Показывает месяцы, в которых есть доступное время.
@@ -75,7 +75,7 @@ public final class BookingDateSelectionService {
         for (int offset = 0; offset < MONTHS_PER_PAGE; offset++) {
             YearMonth month = current.plusMonths(flow.monthOffset + offset);
             if (availabilityService.monthHasAvailability(base, flow.roomId, month,
-                    staffAccess.isStaff(chatId))) {
+                    users.roleOf(chatId).isStaff())) {
                 keyboards.addButton(rows, keyboards.button(formatter.monthYear(month), BOOK_MONTH + month), 2);
                 count++;
             }
@@ -104,7 +104,7 @@ public final class BookingDateSelectionService {
         while (cursor.getMonthValue() == month.getMonthValue()) {
             LocalDate end = weekEnd(cursor, month.atEndOfMonth());
             if (availabilityService.rangeHasAvailability(base, flow.roomId, cursor, end,
-                    staffAccess.isStaff(chatId))) {
+                    users.roleOf(chatId).isStaff())) {
                 keyboards.addButton(rows, keyboards.button(formatter.weekRange(cursor, end), BOOK_WEEK + cursor), 2);
                 count++;
             }
@@ -131,7 +131,7 @@ public final class BookingDateSelectionService {
         List<List<Button>> rows = new ArrayList<>();
         for (LocalDate date = start; !date.isAfter(end); date = date.plusDays(1)) {
             if (availabilityService.dateHasAvailability(base, flow.roomId, date,
-                    staffAccess.isStaff(chatId))) {
+                    users.roleOf(chatId).isStaff())) {
                 keyboards.addButton(rows, keyboards.button(formatter.dayAndDate(date), BOOK_DAY + date), 2);
             }
         }

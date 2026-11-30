@@ -11,7 +11,6 @@ import java.time.ZoneOffset;
 import java.util.EnumMap;
 import java.util.List;
 import java.util.Map;
-import java.util.Set;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
@@ -24,6 +23,7 @@ import ru.urfu.echobot.repository.SqliteBookingRepository;
 import ru.urfu.echobot.repository.SqliteDatabase;
 import ru.urfu.echobot.repository.SqliteRoomRepository;
 import ru.urfu.echobot.repository.SqliteSubscriptionRepository;
+import ru.urfu.echobot.repository.SqliteUserRepository;
 import ru.urfu.echobot.service.Button;
 import ru.urfu.echobot.service.Message;
 
@@ -63,7 +63,8 @@ final class BookingCancellationRulesTest {
                 "Europe/Moscow", 2, "Барабаны", schedule));
         roomRepository.save(new Room(0, center.id(), "Зал 1", false));
         service = new BookingMessageProcessingService(baseRepository, roomRepository, bookingRepository,
-                new BookingRules(clock), Set.of(), new SqliteSubscriptionRepository(database));
+                new BookingRules(clock), new SqliteSubscriptionRepository(database),
+                new SqliteUserRepository(database));
         bot = new DummyBot();
     }
 
@@ -86,7 +87,7 @@ final class BookingCancellationRulesTest {
                 && message.text().startsWith("Клиент отменил запись с неустойкой 100%:")));
         assertTrue(bot.messages().stream().anyMatch(message -> message.text() != null
                 && message.text().contains("Анна") && message.text().contains("+79991234567")
-                && message.text().contains("Telegram ID: " + CLIENT)));
+                && message.text().contains("ID пользователя: " + CLIENT)));
         assertTrue(bookingRepository.findByUser(CLIENT).isEmpty());
     }
 

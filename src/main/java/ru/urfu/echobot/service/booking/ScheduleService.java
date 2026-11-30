@@ -17,7 +17,7 @@ import ru.urfu.echobot.repository.BaseRepository;
 import ru.urfu.echobot.repository.BookingRepository;
 import ru.urfu.echobot.repository.RoomRepository;
 
-/// Собирает данные расписания баз для администраторов и владельцев без Telegram.
+/// Собирает данные расписания баз для администраторов и владельцев.
 public final class ScheduleService {
     /// Число месяцев, показываемых в расписании.
     private static final int MONTH_COUNT = 6;

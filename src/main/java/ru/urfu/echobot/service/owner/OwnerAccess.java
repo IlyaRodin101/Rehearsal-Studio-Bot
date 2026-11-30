@@ -1,11 +1,11 @@
 package ru.urfu.echobot.service.owner;
 
-import java.util.Set;
 import ru.urfu.echobot.bot.Bot;
 import ru.urfu.echobot.model.Base;
 import ru.urfu.echobot.model.Room;
 import ru.urfu.echobot.repository.BaseRepository;
 import ru.urfu.echobot.repository.RoomRepository;
+import ru.urfu.echobot.repository.UserRepository;
 
 /// Проверяет права владельца и принадлежность баз и залов.
 final class OwnerAccess {
@@ -13,8 +13,8 @@ final class OwnerAccess {
     private final BaseRepository baseRepository;
     /// Хранилище залов.
     private final RoomRepository roomRepository;
-    /// Telegram ID владельцев.
-    private final Set<Long> ownerIds;
+    /// Пользователи и их роли.
+    private final UserRepository users;
     /// Сообщения и клавиатуры.
     private final OwnerMessaging messaging;
 
@@ -22,13 +22,13 @@ final class OwnerAccess {
     ///
     /// @param baseRepository хранилище баз
     /// @param roomRepository хранилище залов
-    /// @param ownerIds       Telegram ID владельцев
+    /// @param users          пользователи и их роли
     /// @param messaging      сообщения и клавиатуры
-    OwnerAccess(BaseRepository baseRepository, RoomRepository roomRepository, Set<Long> ownerIds,
+    OwnerAccess(BaseRepository baseRepository, RoomRepository roomRepository, UserRepository users,
                 OwnerMessaging messaging) {
         this.baseRepository = baseRepository;
         this.roomRepository = roomRepository;
-        this.ownerIds = Set.copyOf(ownerIds);
+        this.users = users;
         this.messaging = messaging;
     }
 
@@ -37,7 +37,7 @@ final class OwnerAccess {
     /// @param userId идентификатор пользователя
     /// @return true, если пользователь владелец
     boolean isOwner(long userId) {
-        return ownerIds.contains(userId);
+        return users.roleOf(userId).isOwner();
     }
 
     /// Проверяет права владельца и сообщает об отказе.

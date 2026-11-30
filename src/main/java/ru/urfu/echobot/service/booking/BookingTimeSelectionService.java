@@ -12,7 +12,7 @@ import ru.urfu.echobot.model.Room;
 import ru.urfu.echobot.repository.BaseRepository;
 import ru.urfu.echobot.repository.BookingRepository;
 import ru.urfu.echobot.repository.RoomRepository;
-import ru.urfu.echobot.service.StaffAccess;
+import ru.urfu.echobot.repository.UserRepository;
 
 /// Показывает свободное время начала и доступную длительность бронирования.
 public final class BookingTimeSelectionService {
@@ -35,8 +35,8 @@ public final class BookingTimeSelectionService {
     private final BookingRepository bookingRepository;
     /// Проверка доступности времени.
     private final BookingAvailabilityService availabilityService;
-    /// Права владельцев и администраторов.
-    private final StaffAccess staffAccess;
+    /// Пользователи и их роли.
+    private final UserRepository users;
     /// Фабрика клавиатур.
     private final BookingKeyboardFactory keyboards = new BookingKeyboardFactory();
     /// Форматер времени.
@@ -48,16 +48,16 @@ public final class BookingTimeSelectionService {
     /// @param roomRepository      хранилище залов
     /// @param bookingRepository   хранилище броней
     /// @param availabilityService проверка доступности
-    /// @param staffAccess         права владельцев и администраторов
+    /// @param users               пользователи и их роли
     public BookingTimeSelectionService(BaseRepository baseRepository, RoomRepository roomRepository,
                                        BookingRepository bookingRepository,
                                        BookingAvailabilityService availabilityService,
-                                       StaffAccess staffAccess) {
+                                       UserRepository users) {
         this.baseRepository = baseRepository;
         this.roomRepository = roomRepository;
         this.bookingRepository = bookingRepository;
         this.availabilityService = availabilityService;
-        this.staffAccess = staffAccess;
+        this.users = users;
     }
 
     /// Показывает свободное время для выбранного дня.
@@ -71,7 +71,7 @@ public final class BookingTimeSelectionService {
         List<List<Button>> rows = new ArrayList<>();
         if (base != null && room != null) {
             for (int hour : availabilityService.availableStarts(base, room, flow.bookingDate,
-                    staffAccess.isStaff(chatId))) {
+                    users.roleOf(chatId).isStaff())) {
                 keyboards.addButton(rows,
                         keyboards.button(formatter.hour(hour), BOOK_TIME + flow.bookingDate + ":" + hour),
                         TIME_BUTTONS_PER_ROW);
