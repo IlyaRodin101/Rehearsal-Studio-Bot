@@ -212,6 +212,26 @@ final class OwnerManagementServiceTest {
         assertEquals("Действие недоступно.", lastText());
     }
 
+    /// Администратор не может удалить ни другого администратора, ни владельца.
+    @Test
+    void administratorCannotRemoveAdministratorsOrOwner() {
+        SqliteUserRepository repo = ownerOnlyUsers();
+        repo.remember(300, "ivan_admin");
+        repo.assignRole(300, UserRole.ADMIN);
+        repo.remember(200, "anna_admin");
+        repo.assignRole(200, UserRole.ADMIN);
+        OwnerManagementService adminService = new OwnerManagementService(bases, rooms, repo);
+
+        adminService.handleCallback(300, "owner:adminremove:200".split(":"), bot);
+        assertEquals("Действие недоступно.", lastText());
+
+        adminService.handleCallback(300, ("owner:adminremove:" + OWNER).split(":"), bot);
+        assertEquals("Действие недоступно.", lastText());
+
+        assertEquals(UserRole.ADMIN, repo.roleOf(200));
+        assertEquals(UserRole.OWNER, repo.roleOf(OWNER));
+    }
+
     /// Возвращает хранилище пользователей, где владельцем назначен только основной владелец.
     ///
     /// @return хранилище с одним владельцем
