@@ -1,12 +1,11 @@
 package ru.urfu.echobot.service.owner;
 
 import java.util.Map;
-import java.util.Set;
 import ru.urfu.echobot.bot.Bot;
 import ru.urfu.echobot.service.GenericStateMachine;
-import ru.urfu.echobot.service.UserDirectory;
 import ru.urfu.echobot.repository.BaseRepository;
 import ru.urfu.echobot.repository.RoomRepository;
+import ru.urfu.echobot.repository.UserRepository;
 
 /// Настраивает базы и залы от имени владельцев.
 public final class OwnerManagementService {
@@ -18,32 +17,21 @@ public final class OwnerManagementService {
     private final OwnerBaseService baseService;
     /// Маршрутизатор сообщений владельца.
     private final OwnerRouter router;
-    /// Справочник известных пользователей и администраторов.
-    private final UserDirectory userDirectory;
-
-    /// Создаёт сервис управления базами владельцев с хранилищем администраторов в памяти.
-    ///
-    /// @param baseRepository хранилище баз
-    /// @param roomRepository хранилище залов
-    /// @param ownerIds       Telegram ID владельцев
-    public OwnerManagementService(BaseRepository baseRepository, RoomRepository roomRepository,
-                                  Set<Long> ownerIds) {
-        this(baseRepository, roomRepository, ownerIds, UserDirectory.inMemory());
-    }
+    /// Справочник пользователей и их ролей.
+    private final UserRepository users;
 
     /// Создаёт сервис управления базами владельцев.
     ///
     /// @param baseRepository хранилище баз
     /// @param roomRepository хранилище залов
-    /// @param ownerIds       Telegram ID владельцев
-    /// @param userDirectory  справочник известных пользователей и администраторов
+    /// @param users          справочник пользователей и их ролей
     public OwnerManagementService(BaseRepository baseRepository, RoomRepository roomRepository,
-                                  Set<Long> ownerIds, UserDirectory userDirectory) {
-        this.userDirectory = userDirectory;
+                                  UserRepository users) {
+        this.users = users;
         OwnerMessaging messaging = new OwnerMessaging();
         sessions = new OwnerSessions();
         GenericStateMachine<OwnerState, OwnerEvent> stateMachine = createStateMachine();
-        access = new OwnerAccess(baseRepository, roomRepository, ownerIds, messaging);
+        access = new OwnerAccess(baseRepository, roomRepository, users, messaging);
         OwnerDraftScheduleService draftSchedule = new OwnerDraftScheduleService(sessions, messaging, stateMachine);
         OwnerButtons buttons = new OwnerButtons(messaging, baseRepository, access, sessions);
         baseService = new OwnerBaseService(baseRepository, sessions, access, messaging, stateMachine, buttons);
@@ -57,7 +45,7 @@ public final class OwnerManagementService {
                 baseRepository, roomRepository, baseService, draftSchedule);
         OwnerCancellationRulesService cancellationRules = new OwnerCancellationRulesService(sessions, access,
                 messaging, baseService);
-        OwnerAdministratorService administratorService = new OwnerAdministratorService(userDirectory, sessions,
+        OwnerAdministratorService administratorService = new OwnerAdministratorService(users, sessions,
                 access, messaging, stateMachine);
         router = new OwnerRouter(access, baseService, creation, editing, schedule, roomService, draftSchedule);
         router.addAdministrators(administratorService);
@@ -139,7 +127,7 @@ public final class OwnerManagementService {
     /// @param userId идентификатор пользователя
     /// @return true, если пользователь администратор
     public boolean isAdministrator(long userId) {
-        return userDirectory.isAdministrator(userId);
+        return users.roleOf(userId).isAdministrator();
     }
 
     /// Проверяет, является ли пользователь владельцем или администратором.
@@ -147,7 +135,7 @@ public final class OwnerManagementService {
     /// @param userId идентификатор пользователя
     /// @return true, если пользователь владелец или администратор
     public boolean isStaff(long userId) {
-        return isOwner(userId) || isAdministrator(userId);
+        return users.roleOf(userId).isStaff();
     }
 
     /// Прерывает незавершённую настройку владельца.

@@ -3,7 +3,7 @@ package ru.urfu.echobot.service.owner;
 import java.util.Map;
 import java.util.concurrent.ConcurrentHashMap;
 
-/// Хранит диалоги владельцев по их Telegram ID.
+/// Хранит диалоги владельцев по их идентификаторам.
 final class OwnerSessions {
     /// Сессии владельцев.
     private final Map<Long, OwnerSession> sessions = new ConcurrentHashMap<>();

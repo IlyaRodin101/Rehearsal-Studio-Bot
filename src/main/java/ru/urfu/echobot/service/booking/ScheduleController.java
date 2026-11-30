@@ -13,10 +13,9 @@ import ru.urfu.echobot.bot.Bot;
 import ru.urfu.echobot.model.Base;
 import ru.urfu.echobot.model.Booking;
 import ru.urfu.echobot.model.Room;
+import ru.urfu.echobot.repository.UserRepository;
 import ru.urfu.echobot.service.Button;
 import ru.urfu.echobot.service.Message;
-import ru.urfu.echobot.service.StaffAccess;
-import ru.urfu.echobot.service.UserDirectory;
 
 /// Показывает администраторам и владельцам расписание записей и управляет отменой.
 public final class ScheduleController {
@@ -113,10 +112,8 @@ public final class ScheduleController {
     private final ScheduleService scheduleService;
     /// Отмена записей персоналом.
     private final ScheduleCancellationService cancellationService;
-    /// Права владельцев и администраторов.
-    private final StaffAccess staffAccess;
-    /// Справочник известных пользователей и администраторов.
-    private final UserDirectory userDirectory;
+    /// Пользователи и их роли.
+    private final UserRepository users;
     /// Фабрика клавиатур.
     private final BookingKeyboardFactory keyboards = new BookingKeyboardFactory();
     /// Форматер дат и времени.
@@ -128,22 +125,20 @@ public final class ScheduleController {
     ///
     /// @param scheduleService     данные расписания
     /// @param cancellationService отмена записей персоналом
-    /// @param staffAccess         права владельцев и администраторов
-    /// @param userDirectory       справочник известных пользователей и администраторов
+    /// @param users               пользователи и их роли
     public ScheduleController(ScheduleService scheduleService, ScheduleCancellationService cancellationService,
-                              StaffAccess staffAccess, UserDirectory userDirectory) {
+                              UserRepository users) {
         this.scheduleService = scheduleService;
         this.cancellationService = cancellationService;
-        this.staffAccess = staffAccess;
-        this.userDirectory = userDirectory;
+        this.users = users;
     }
 
     /// Показывает список баз. Вызывается из главного меню.
     ///
-    /// @param userId Telegram ID администратора или владельца
+    /// @param userId идентификатор администратора или владельца
     /// @param bot    бот для отправки сообщений
     public void showBases(long userId, Bot bot) {
-        if (!staffAccess.isStaff(userId)) {
+        if (!users.roleOf(userId).isStaff()) {
             sendUnavailable(userId, bot);
             return;
         }
@@ -162,7 +157,7 @@ public final class ScheduleController {
     /// @param bot     бот для отправки сообщений
     public void handle(BookingCallback context, Bot bot) {
         long userId = context.userId();
-        if (!staffAccess.isStaff(userId)) {
+        if (!users.roleOf(userId).isStaff()) {
             sendUnavailable(userId, bot);
             return;
         }
@@ -189,7 +184,7 @@ public final class ScheduleController {
 
     /// Показывает месяцы выбранной базы.
     ///
-    /// @param userId Telegram ID администратора или владельца
+    /// @param userId идентификатор администратора или владельца
     /// @param baseId идентификатор базы
     /// @param bot    бот для отправки сообщений
     private void showMonths(long userId, long baseId, Bot bot) {
@@ -209,7 +204,7 @@ public final class ScheduleController {
 
     /// Показывает недели выбранного месяца.
     ///
-    /// @param userId Telegram ID администратора или владельца
+    /// @param userId идентификатор администратора или владельца
     /// @param baseId идентификатор базы
     /// @param month  выбранный месяц
     /// @param bot    бот для отправки сообщений
@@ -235,7 +230,7 @@ public final class ScheduleController {
 
     /// Показывает дни выбранной недели.
     ///
-    /// @param userId    Telegram ID администратора или владельца
+    /// @param userId    идентификатор администратора или владельца
     /// @param baseId    идентификатор базы
     /// @param weekStart первый день недели
     /// @param bot       бот для отправки сообщений
@@ -257,7 +252,7 @@ public final class ScheduleController {
 
     /// Показывает расписание выбранного дня.
     ///
-    /// @param userId Telegram ID администратора или владельца
+    /// @param userId идентификатор администратора или владельца
     /// @param baseId идентификатор базы
     /// @param date   выбранный день
     /// @param bot    бот для отправки сообщений
@@ -280,7 +275,7 @@ public final class ScheduleController {
 
     /// Запрашивает у персонала подтверждение отмены записи.
     ///
-    /// @param userId   Telegram ID администратора или владельца
+    /// @param userId   идентификатор администратора или владельца
     /// @param baseId   идентификатор базы
     /// @param roomId   идентификатор зала
     /// @param startKey ключ времени начала из callback-кнопки
@@ -307,7 +302,7 @@ public final class ScheduleController {
 
     /// Подтверждает отмену записи и возвращает персонал в расписание дня.
     ///
-    /// @param userId   Telegram ID администратора или владельца
+    /// @param userId   идентификатор администратора или владельца
     /// @param baseId   идентификатор базы
     /// @param roomId   идентификатор зала
     /// @param startKey ключ времени начала из callback-кнопки
@@ -432,7 +427,7 @@ public final class ScheduleController {
 
     /// Сообщает, что выбранная база больше недоступна.
     ///
-    /// @param userId Telegram ID администратора или владельца
+    /// @param userId идентификатор администратора или владельца
     /// @param bot    бот для отправки сообщений
     private void sendBaseUnavailable(long userId, Bot bot) {
         send(userId, BASE_UNAVAILABLE, keyboards.choices(keyboards.button(BACK, MENU_HOME)), bot);
@@ -440,7 +435,7 @@ public final class ScheduleController {
 
     /// Показывает сообщение о недоступном действии.
     ///
-    /// @param userId Telegram ID администратора или владельца
+    /// @param userId идентификатор администратора или владельца
     /// @param bot    бот для отправки сообщений
     private void sendUnavailable(long userId, Bot bot) {
         send(userId, UNAVAILABLE, List.of(), bot);

@@ -24,14 +24,15 @@ import ru.urfu.echobot.model.Base;
 import ru.urfu.echobot.model.Booking;
 import ru.urfu.echobot.model.OpeningHours;
 import ru.urfu.echobot.model.Room;
+import ru.urfu.echobot.model.UserRole;
 import ru.urfu.echobot.repository.SqliteBaseRepository;
 import ru.urfu.echobot.repository.SqliteBookingRepository;
 import ru.urfu.echobot.repository.SqliteDatabase;
 import ru.urfu.echobot.repository.SqliteRoomRepository;
 import ru.urfu.echobot.repository.SqliteSubscriptionRepository;
+import ru.urfu.echobot.repository.SqliteUserRepository;
 import ru.urfu.echobot.service.Button;
 import ru.urfu.echobot.service.Message;
-import ru.urfu.echobot.service.UserDirectory;
 
 /// Сквозные тесты раздела «Расписание» и отмены записей персоналом.
 final class ScheduleFlowTest {
@@ -72,11 +73,12 @@ final class ScheduleFlowTest {
         base = bases.save(new Base(0, OWNER, "Центр", "Ленина, 1", "Europe/Moscow", 2, "",
                 schedule, 48, 100));
         room = rooms.save(new Room(0, base.id(), "Зал 1", false));
-        UserDirectory directory = UserDirectory.inMemory();
-        directory.remember(ADMIN, "anna_admin");
-        directory.addAdministrator(directory.findByUsername("anna_admin").orElseThrow());
+        SqliteUserRepository users = new SqliteUserRepository(database);
+        users.syncOwners(Set.of(OWNER));
+        users.remember(ADMIN, "anna_admin");
+        users.assignRole(ADMIN, UserRole.ADMIN);
         service = new BookingMessageProcessingService(bases, rooms, bookings, new BookingRules(clock),
-                Set.of(OWNER), subscriptions, directory);
+                subscriptions, users);
         bot = new DummyBot();
     }
 

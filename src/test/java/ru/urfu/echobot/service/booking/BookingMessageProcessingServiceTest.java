@@ -22,16 +22,17 @@ import ru.urfu.echobot.model.Base;
 import ru.urfu.echobot.model.Booking;
 import ru.urfu.echobot.model.OpeningHours;
 import ru.urfu.echobot.model.Room;
+import ru.urfu.echobot.model.UserRole;
 import ru.urfu.echobot.repository.SqliteBaseRepository;
 import ru.urfu.echobot.repository.SqliteBookingRepository;
 import ru.urfu.echobot.repository.SqliteDatabase;
 import ru.urfu.echobot.repository.SqliteRoomRepository;
 import ru.urfu.echobot.repository.SqliteSubscriptionRepository;
+import ru.urfu.echobot.repository.SqliteUserRepository;
 import ru.urfu.echobot.service.Button;
 import ru.urfu.echobot.service.Message;
-import ru.urfu.echobot.service.UserDirectory;
 
-/// Tests booking conversations against isolated SQLite data without Telegram.
+/// Tests booking conversations against isolated SQLite data without a messenger.
 final class BookingMessageProcessingServiceTest {
     /// Первый клиент.
     private static final long CLIENT = 42L;
@@ -52,6 +53,7 @@ final class BookingMessageProcessingServiceTest {
     private SqliteBaseRepository baseRepository;
     private SqliteBookingRepository bookingRepository;
     private SqliteRoomRepository roomRepository;
+    private SqliteUserRepository users;
 
     /// Creates isolated SQLite repositories and fixture bases before each test.
     @BeforeEach
@@ -61,6 +63,7 @@ final class BookingMessageProcessingServiceTest {
         baseRepository = new SqliteBaseRepository(database);
         roomRepository = new SqliteRoomRepository(database);
         bookingRepository = new SqliteBookingRepository(database);
+        users = new SqliteUserRepository(database);
         Map<DayOfWeek, OpeningHours> schedule = new EnumMap<>(DayOfWeek.class);
         for (DayOfWeek day : DayOfWeek.values()) {
             schedule.put(day, new OpeningHours(9, 24));
@@ -75,7 +78,7 @@ final class BookingMessageProcessingServiceTest {
         roomRepository.save(new Room(0, north.id(), "Зал 1", false));
         roomRepository.save(new Room(0, north.id(), "Студия", true));
         service = new BookingMessageProcessingService(baseRepository, roomRepository, bookingRepository,
-                new BookingRules(clock), Set.of(), new SqliteSubscriptionRepository(database));
+                new BookingRules(clock), new SqliteSubscriptionRepository(database), users);
         bot = new DummyBot();
     }
 
@@ -137,14 +140,9 @@ final class BookingMessageProcessingServiceTest {
     /// Owners retain the client menu and receive the additional base-management button.
     @Test
     void ownerSeesBaseManagementAndClientActions() {
-        Clock clock = Clock.fixed(Instant.parse("2026-10-20T07:00:00Z"), ZoneOffset.UTC);
-        BookingMessageProcessingService ownerService = new BookingMessageProcessingService(
-                baseRepository,
-                roomRepository,
-                bookingRepository,
-                new BookingRules(clock), Set.of(CLIENT), new SqliteSubscriptionRepository(database));
+        users.syncOwners(Set.of(CLIENT));
 
-        ownerService.processMessage(new Message("/start", null, List.of()), CLIENT, bot);
+        service.processMessage(new Message("/start", null, List.of()), CLIENT, bot);
 
         assertTrue(lastButtons().containsAll(List.of("Забронировать", "Мои записи", "О базе",
                 "Горячие слоты", "Подписка", "Базы", "Администраторы")));
@@ -153,28 +151,22 @@ final class BookingMessageProcessingServiceTest {
     /// Администратор запоминается по имени и может бронировать время ближе обычного срока.
     @Test
     void administratorCanBookCloserThanLeadTimeAndUsernameIsRemembered() {
-        UserDirectory directory = UserDirectory.inMemory();
-        BookingMessageProcessingService adminService = new BookingMessageProcessingService(
-                baseRepository, roomRepository, bookingRepository,
-                new BookingRules(Clock.fixed(Instant.parse("2026-10-20T07:00:00Z"), ZoneOffset.UTC)),
-                Set.of(), new SqliteSubscriptionRepository(database), directory);
+        service.processMessage(new Message("/start", null, List.of(), "@Ivan_Admin"), CLIENT, bot);
+        assertTrue(users.findByUsername("ivan_admin").isPresent());
+        users.assignRole(CLIENT, UserRole.ADMIN);
 
-        adminService.processMessage(new Message("/start", null, List.of(), "@Ivan_Admin"), CLIENT, bot);
-        assertTrue(directory.findByUsername("ivan_admin").isPresent());
-        directory.addAdministrator(directory.findByUsername("ivan_admin").orElseThrow());
-
-        adminService.processMessage(new Message(null, "menu:book", List.of()), CLIENT, bot);
-        adminService.processMessage(new Message(null, "book:base:1", List.of()), CLIENT, bot);
-        adminService.processMessage(new Message(null, "book:room:1", List.of()), CLIENT, bot);
-        adminService.processMessage(new Message(null, "book:day:2026-10-20", List.of()), CLIENT, bot);
+        service.processMessage(new Message(null, "menu:book", List.of()), CLIENT, bot);
+        service.processMessage(new Message(null, "book:base:1", List.of()), CLIENT, bot);
+        service.processMessage(new Message(null, "book:room:1", List.of()), CLIENT, bot);
+        service.processMessage(new Message(null, "book:day:2026-10-20", List.of()), CLIENT, bot);
 
         assertTrue(lastButtons().contains("11:00"));
-        adminService.processMessage(new Message(null, "book:time:2026-10-20:11", List.of()), CLIENT, bot);
-        adminService.processMessage(new Message(null, "book:hours:1", List.of()), CLIENT, bot);
-        adminService.processMessage(new Message("Мария", null, List.of()), CLIENT, bot);
-        adminService.processMessage(new Message("+7 916 777-88-99", null, List.of()), CLIENT, bot);
-        adminService.processMessage(new Message(null, "book:skip", List.of()), CLIENT, bot);
-        adminService.processMessage(new Message(null, "book:confirm", List.of()), CLIENT, bot);
+        service.processMessage(new Message(null, "book:time:2026-10-20:11", List.of()), CLIENT, bot);
+        service.processMessage(new Message(null, "book:hours:1", List.of()), CLIENT, bot);
+        service.processMessage(new Message("Мария", null, List.of()), CLIENT, bot);
+        service.processMessage(new Message("+7 916 777-88-99", null, List.of()), CLIENT, bot);
+        service.processMessage(new Message(null, "book:skip", List.of()), CLIENT, bot);
+        service.processMessage(new Message(null, "book:confirm", List.of()), CLIENT, bot);
 
         assertTrue(bot.messages().stream().anyMatch(message -> "Готово, запись создана.".equals(message.text())));
         assertEquals(1, bookingRepository.findByUser(CLIENT).size());
@@ -234,7 +226,7 @@ final class BookingMessageProcessingServiceTest {
         assertTrue(bot.messages().stream().anyMatch(m -> "Запись отменена.".equals(m.text())));
         assertTrue(bot.messages().stream().anyMatch(m -> m.text() != null
                 && m.text().startsWith("Клиент отменил запись бесплатно:")
-                && m.text().contains("Telegram ID: " + CLIENT)));
+                && m.text().contains("ID пользователя: " + CLIENT)));
         assertEquals("У вас пока нет будущих записей.", lastText());
     }
 

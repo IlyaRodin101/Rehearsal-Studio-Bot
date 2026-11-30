@@ -4,22 +4,20 @@ import java.time.LocalDateTime;
 import java.time.temporal.ChronoUnit;
 import java.util.Iterator;
 import java.util.Map;
-import java.util.Set;
 import java.util.concurrent.ConcurrentHashMap;
 import org.jetbrains.annotations.NotNull;
 import ru.urfu.echobot.service.GenericStateMachine;
 import ru.urfu.echobot.service.Message;
 import ru.urfu.echobot.service.MessageProcessingService;
-import ru.urfu.echobot.service.StaffAccess;
-import ru.urfu.echobot.service.UserDirectory;
 import ru.urfu.echobot.service.owner.OwnerManagementService;
 import ru.urfu.echobot.bot.Bot;
 import ru.urfu.echobot.repository.BaseRepository;
 import ru.urfu.echobot.repository.BookingRepository;
 import ru.urfu.echobot.repository.RoomRepository;
 import ru.urfu.echobot.repository.SubscriptionRepository;
+import ru.urfu.echobot.repository.UserRepository;
 
-/// Принимает сообщения Telegram, хранит диалоги пользователей и передаёт их контроллерам.
+/// Принимает сообщения мессенджера, хранит диалоги пользователей и передаёт их контроллерам.
 public final class BookingMessageProcessingService implements MessageProcessingService {
     /// Через сколько минут неактивности диалог сбрасывается.
     private static final long SESSION_TIMEOUT_MINUTES = 5;
@@ -30,66 +28,47 @@ public final class BookingMessageProcessingService implements MessageProcessingS
     private final BookingCallbackRouter callbackRouter;
     /// Обработчик текстовых сообщений.
     private final BookingTextController textController;
-    /// Справочник пользователей, которые писали боту.
-    private final UserDirectory userDirectory;
+    /// Справочник пользователей и их ролей.
+    private final UserRepository users;
 
-    /// Создаёт обработчик сообщений с хранилищем подписок.
+    /// Создаёт обработчик сообщений.
     ///
     /// @param baseRepository         репозиторий баз
     /// @param roomRepository         репозиторий залов
     /// @param bookingRepository      репозиторий бронирований
     /// @param rules                  правила бронирования
-    /// @param ownerIds               Telegram ID владельцев баз
     /// @param subscriptionRepository хранилище подписок
+    /// @param users                  справочник пользователей и их ролей
     public BookingMessageProcessingService(BaseRepository baseRepository, RoomRepository roomRepository,
                                            BookingRepository bookingRepository, BookingRules rules,
-                                           Set<Long> ownerIds, SubscriptionRepository subscriptionRepository) {
-        this(baseRepository, roomRepository, bookingRepository, rules, ownerIds, subscriptionRepository,
-                UserDirectory.inMemory());
-    }
-
-    /// Создаёт обработчик сообщений с постоянным справочником пользователей.
-    ///
-    /// @param baseRepository         репозиторий баз
-    /// @param roomRepository         репозиторий залов
-    /// @param bookingRepository      репозиторий бронирований
-    /// @param rules                  правила бронирования
-    /// @param ownerIds               Telegram ID владельцев баз
-    /// @param subscriptionRepository хранилище подписок
-    /// @param userDirectory          справочник известных пользователей и администраторов
-    public BookingMessageProcessingService(BaseRepository baseRepository, RoomRepository roomRepository,
-                                           BookingRepository bookingRepository, BookingRules rules,
-                                           Set<Long> ownerIds, SubscriptionRepository subscriptionRepository,
-                                           UserDirectory userDirectory) {
-        this.userDirectory = userDirectory;
-        StaffAccess staffAccess = new StaffAccess(ownerIds, userDirectory);
+                                           SubscriptionRepository subscriptionRepository,
+                                           UserRepository users) {
+        this.users = users;
         BookingAvailabilityService availabilityService = new BookingAvailabilityService(roomRepository,
                 bookingRepository, rules);
         GenericStateMachine<BookingState, BookingEvent> stateMachine = createStateMachine();
         BookingBaseSelectionService baseSelection = new BookingBaseSelectionService(baseRepository, roomRepository);
         BookingDateSelectionService dateSelection = new BookingDateSelectionService(baseRepository,
-                availabilityService, rules, staffAccess);
+                availabilityService, rules, users);
         BookingTimeSelectionService timeSelection = new BookingTimeSelectionService(baseRepository,
-                roomRepository, bookingRepository, availabilityService, staffAccess);
+                roomRepository, bookingRepository, availabilityService, users);
         BookingConfirmationService confirmation = new BookingConfirmationService(baseRepository,
                 roomRepository, stateMachine, rules);
         BookingFormService formService = new BookingFormService(baseRepository, roomRepository,
-                bookingRepository, rules, stateMachine, confirmation, staffAccess);
+                bookingRepository, rules, stateMachine, confirmation, users);
         BookingLookup lookup = new BookingLookup(baseRepository, roomRepository, bookingRepository, rules);
         HotSlotService hotSlotService = new HotSlotService(roomRepository, bookingRepository, rules);
         HotSlotNotifier notifier = new SubscriptionHotSlotNotifier(subscriptionRepository, rules);
         BookingCancellationService cancellationService = new BookingCancellationService(lookup,
                 bookingRepository, rules, notifier);
         BaseInformationService baseInformation = new BaseInformationService(baseRepository);
-        OwnerManagementService ownerService = new OwnerManagementService(baseRepository, roomRepository,
-                ownerIds, userDirectory);
+        OwnerManagementService ownerService = new OwnerManagementService(baseRepository, roomRepository, users);
         ScheduleService scheduleService = new ScheduleService(baseRepository, roomRepository,
                 bookingRepository, rules);
         ScheduleCancellationService scheduleCancellation = new ScheduleCancellationService(
-                baseRepository, roomRepository, bookingRepository, rules, staffAccess,
-                userDirectory, notifier);
+                baseRepository, roomRepository, bookingRepository, rules, users, notifier);
         ScheduleController scheduleController = new ScheduleController(scheduleService,
-                scheduleCancellation, staffAccess, userDirectory);
+                scheduleCancellation, users);
         BookingMenuController menuController = new BookingMenuController(ownerService, stateMachine,
                 baseSelection, dateSelection, timeSelection, formService, confirmation);
         BookingNavigationController navigation = new BookingNavigationController(baseSelection, dateSelection,
@@ -162,7 +141,7 @@ public final class BookingMessageProcessingService implements MessageProcessingS
     @Override
     public void processMessage(@NotNull Message msg, long chatId, @NotNull Bot bot) {
         if (msg.username() != null) {
-            userDirectory.remember(chatId, msg.username());
+            users.remember(chatId, msg.username());
         }
         removeExpiredFlows();
         BookingStep flow = flow(chatId);

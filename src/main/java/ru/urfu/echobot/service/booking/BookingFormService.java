@@ -13,7 +13,7 @@ import ru.urfu.echobot.model.Room;
 import ru.urfu.echobot.repository.BaseRepository;
 import ru.urfu.echobot.repository.BookingRepository;
 import ru.urfu.echobot.repository.RoomRepository;
-import ru.urfu.echobot.service.StaffAccess;
+import ru.urfu.echobot.repository.UserRepository;
 
 /// Обрабатывает ввод контактных данных и создаёт бронирование.
 public final class BookingFormService {
@@ -34,8 +34,8 @@ public final class BookingFormService {
     private final GenericStateMachine<BookingState, BookingEvent> stateMachine;
     /// Сервис комментария и подтверждения.
     private final BookingConfirmationService confirmation;
-    /// Права владельцев и администраторов.
-    private final StaffAccess staffAccess;
+    /// Пользователи и их роли.
+    private final UserRepository users;
     /// Нормализатор российских номеров телефонов.
     private final PhoneNormalizer phoneNormalizer = new PhoneNormalizer();
     /// Фабрика клавиатур.
@@ -49,18 +49,18 @@ public final class BookingFormService {
     /// @param rules             правила бронирования
     /// @param stateMachine      автомат состояний диалога
     /// @param confirmation      сервис комментария и подтверждения
-    /// @param staffAccess       права владельцев и администраторов
+    /// @param users             пользователи и их роли
     public BookingFormService(BaseRepository baseRepository, RoomRepository roomRepository,
                               BookingRepository bookingRepository, BookingRules rules,
                               GenericStateMachine<BookingState, BookingEvent> stateMachine,
-                              BookingConfirmationService confirmation, StaffAccess staffAccess) {
+                              BookingConfirmationService confirmation, UserRepository users) {
         this.baseRepository = baseRepository;
         this.roomRepository = roomRepository;
         this.bookingRepository = bookingRepository;
         this.rules = rules;
         this.stateMachine = stateMachine;
         this.confirmation = confirmation;
-        this.staffAccess = staffAccess;
+        this.users = users;
     }
 
     /// Просит клиента ввести имя.
@@ -125,7 +125,7 @@ public final class BookingFormService {
         Base base = baseRepository.findById(flow.baseId).orElse(null);
         Room room = roomRepository.findById(flow.roomId).orElse(null);
         return base != null && room != null && room.active() && room.baseId() == base.id()
-                && rules.canBook(base, start, flow.hours, staffAccess.isStaff(userId))
+                && rules.canBook(base, start, flow.hours, users.roleOf(userId).isStaff())
                 && bookingRepository.addIfFree(new Booking(flow.roomId, userId, start, flow.hours,
                 flow.name, flow.phone, flow.comment == null ? "" : flow.comment));
     }

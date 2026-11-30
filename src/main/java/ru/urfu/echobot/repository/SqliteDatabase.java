@@ -21,6 +21,16 @@ public final class SqliteDatabase {
     private static final String PENALTY_DEFINITION = "INTEGER NOT NULL DEFAULT 100";
     /// Имя колонки в результате PRAGMA table_info.
     private static final String COLUMN_NAME = "name";
+    /// Имя таблицы пользователей.
+    private static final String KNOWN_USERS_TABLE = "known_users";
+    /// Имя таблицы администраторов прежней схемы.
+    private static final String ADMINISTRATORS_TABLE = "administrators";
+    /// Колонка роли пользователя.
+    private static final String ROLE_COLUMN = "role";
+    /// Определение колонки роли пользователя.
+    private static final String ROLE_DEFINITION = "TEXT NOT NULL DEFAULT 'USER'";
+    /// Роль администратора в SQL-миграции.
+    private static final String ADMIN_ROLE = "ADMIN";
 
     /// JDBC-адрес файла базы данных.
     private final String url;
@@ -68,7 +78,7 @@ public final class SqliteDatabase {
             createBookingsTable(statement);
             createSubscriptionsTable(statement);
             createKnownUsersTable(statement);
-            createAdministratorsTable(statement);
+            migrateUserRoles(statement);
             createIndexes(statement);
         } catch (SQLException exception) {
             throw new IllegalStateException("Не удалось инициализировать базу данных SQLite", exception);
@@ -141,7 +151,7 @@ public final class SqliteDatabase {
                 """);
     }
 
-    /// Создаёт таблицу пользователей, которые хотя бы раз писали боту.
+    /// Создаёт таблицу пользователей бота и их ролей.
     ///
     /// @param statement команда выполнения SQL
     /// @throws SQLException если таблица не создана
@@ -149,21 +159,36 @@ public final class SqliteDatabase {
         statement.execute("""
                 CREATE TABLE IF NOT EXISTS known_users (
                     id INTEGER PRIMARY KEY,
-                    username TEXT NOT NULL
+                    username TEXT NOT NULL DEFAULT '',
+                    role TEXT NOT NULL DEFAULT 'USER'
                 )
                 """);
     }
 
-    /// Создаёт таблицу администраторов.
+    /// Переносит роли из прежней таблицы администраторов в пользователей.
     ///
     /// @param statement команда выполнения SQL
-    /// @throws SQLException если таблица не создана
-    private void createAdministratorsTable(Statement statement) throws SQLException {
-        statement.execute("""
-                CREATE TABLE IF NOT EXISTS administrators (
-                    user_id INTEGER PRIMARY KEY REFERENCES known_users(id)
-                )
-                """);
+    /// @throws SQLException если миграция не удалась
+    private void migrateUserRoles(Statement statement) throws SQLException {
+        ensureColumn(statement, KNOWN_USERS_TABLE, ROLE_COLUMN, ROLE_DEFINITION);
+        if (hasTable(statement, ADMINISTRATORS_TABLE)) {
+            statement.execute("UPDATE known_users SET role='" + ADMIN_ROLE + "' "
+                    + "WHERE role='USER' AND id IN (SELECT user_id FROM " + ADMINISTRATORS_TABLE + ")");
+            statement.execute("DROP TABLE " + ADMINISTRATORS_TABLE);
+        }
+    }
+
+    /// Проверяет наличие таблицы в базе данных.
+    ///
+    /// @param statement команда выполнения SQL
+    /// @param table     имя таблицы
+    /// @return true, если таблица существует
+    /// @throws SQLException если схема не прочитана
+    private boolean hasTable(Statement statement, String table) throws SQLException {
+        try (ResultSet rows = statement.executeQuery(
+                "SELECT name FROM sqlite_master WHERE type='table' AND name='" + table + "'")) {
+            return rows.next();
+        }
     }
 
     /// Добавляет правила отмены в базы, созданные до Задачи 3.
@@ -218,5 +243,6 @@ public final class SqliteDatabase {
         statement.execute("CREATE INDEX IF NOT EXISTS subscriptions_base ON subscriptions(base_id)");
         statement.execute("CREATE INDEX IF NOT EXISTS known_users_username "
                 + "ON known_users(username COLLATE NOCASE)");
+        statement.execute("CREATE INDEX IF NOT EXISTS known_users_role ON known_users(role)");
     }
 }
