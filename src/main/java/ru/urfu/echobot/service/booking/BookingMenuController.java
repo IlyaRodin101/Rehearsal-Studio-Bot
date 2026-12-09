@@ -27,6 +27,8 @@ public final class BookingMenuController {
     private static final String MENU_BASES = "menu:bases";
     /// Callback раздела управления администраторами.
     private static final String MENU_ADMINS = "menu:admins";
+    /// Callback раздела смен администраторов.
+    private static final String MENU_SHIFTS = "menu:shifts";
     /// Callback раздела расписания.
     private static final String MENU_SCHEDULE = "menu:schedule";
     /// Текст главного меню.
@@ -93,7 +95,8 @@ public final class BookingMenuController {
         }
         if (ownerService.isOwner(chatId)) {
             rows.add(keyboards.row(keyboards.button("Базы", MENU_BASES),
-                    keyboards.button("Администраторы", MENU_ADMINS)));
+                    keyboards.button("Администраторы", MENU_ADMINS),
+                    keyboards.button("Смены", MENU_SHIFTS)));
         }
         send(chatId, GREETING, rows, bot);
     }

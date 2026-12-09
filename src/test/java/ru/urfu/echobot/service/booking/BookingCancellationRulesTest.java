@@ -22,6 +22,7 @@ import ru.urfu.echobot.repository.SqliteBaseRepository;
 import ru.urfu.echobot.repository.SqliteBookingRepository;
 import ru.urfu.echobot.repository.SqliteDatabase;
 import ru.urfu.echobot.repository.SqliteRoomRepository;
+import ru.urfu.echobot.repository.SqliteShiftRepository;
 import ru.urfu.echobot.repository.SqliteSubscriptionRepository;
 import ru.urfu.echobot.repository.SqliteUserRepository;
 import ru.urfu.echobot.service.Button;
@@ -64,7 +65,7 @@ final class BookingCancellationRulesTest {
         roomRepository.save(new Room(0, center.id(), "Зал 1", false));
         service = new BookingMessageProcessingService(baseRepository, roomRepository, bookingRepository,
                 new BookingRules(clock), new SqliteSubscriptionRepository(database),
-                new SqliteUserRepository(database));
+                new SqliteUserRepository(database), new SqliteShiftRepository(database));
         bot = new DummyBot();
     }
 

@@ -27,6 +27,7 @@ import ru.urfu.echobot.repository.SqliteBaseRepository;
 import ru.urfu.echobot.repository.SqliteBookingRepository;
 import ru.urfu.echobot.repository.SqliteDatabase;
 import ru.urfu.echobot.repository.SqliteRoomRepository;
+import ru.urfu.echobot.repository.SqliteShiftRepository;
 import ru.urfu.echobot.repository.SqliteSubscriptionRepository;
 import ru.urfu.echobot.repository.SqliteUserRepository;
 import ru.urfu.echobot.service.Button;
@@ -78,7 +79,8 @@ final class BookingMessageProcessingServiceTest {
         roomRepository.save(new Room(0, north.id(), "Зал 1", false));
         roomRepository.save(new Room(0, north.id(), "Студия", true));
         service = new BookingMessageProcessingService(baseRepository, roomRepository, bookingRepository,
-                new BookingRules(clock), new SqliteSubscriptionRepository(database), users);
+                new BookingRules(clock), new SqliteSubscriptionRepository(database), users,
+                new SqliteShiftRepository(database));
         bot = new DummyBot();
     }
 
@@ -145,7 +147,19 @@ final class BookingMessageProcessingServiceTest {
         service.processMessage(new Message("/start", null, List.of()), CLIENT, bot);
 
         assertTrue(lastButtons().containsAll(List.of("Забронировать", "Мои записи", "О базе",
-                "Горячие слоты", "Подписка", "Базы", "Администраторы")));
+                "Горячие слоты", "Подписка", "Базы", "Администраторы", "Смены")));
+    }
+
+    /// Владелец открывает меню смен из главного меню.
+    @Test
+    void ownerOpensShiftMenu() {
+        users.syncOwners(Set.of(CLIENT));
+
+        service.processMessage(new Message("/start", null, List.of()), CLIENT, bot);
+        press(CLIENT, "menu:shifts");
+
+        assertTrue(lastText().startsWith("Смены:"));
+        assertTrue(lastButtons().containsAll(List.of("Назначить смены", "Дни без администратора", "Назад")));
     }
 
     /// Администратор запоминается по имени и может бронировать время ближе обычного срока.

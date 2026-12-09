@@ -26,6 +26,7 @@ import ru.urfu.echobot.repository.SqliteBaseRepository;
 import ru.urfu.echobot.repository.SqliteBookingRepository;
 import ru.urfu.echobot.repository.SqliteDatabase;
 import ru.urfu.echobot.repository.SqliteRoomRepository;
+import ru.urfu.echobot.repository.SqliteShiftRepository;
 import ru.urfu.echobot.repository.SqliteSubscriptionRepository;
 import ru.urfu.echobot.repository.SqliteUserRepository;
 import ru.urfu.echobot.service.Button;
@@ -66,7 +67,7 @@ final class HotSlotFlowTest {
         SqliteUserRepository users = new SqliteUserRepository(database);
         users.syncOwners(Set.of(OWNER));
         service = new BookingMessageProcessingService(baseRepository, roomRepository, bookingRepository,
-                new BookingRules(clock), subscriptions, users);
+                new BookingRules(clock), subscriptions, users, new SqliteShiftRepository(database));
         bot = new DummyBot();
     }
 

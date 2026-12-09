@@ -5,6 +5,7 @@ import java.util.Map;
 import java.util.function.BiConsumer;
 import ru.urfu.echobot.bot.Bot;
 import ru.urfu.echobot.service.owner.OwnerManagementService;
+import ru.urfu.echobot.service.shift.ShiftManagementService;
 
 /// Направляет callback-команды подсистемам бронирования, владельцев и справки.
 public final class BookingCallbackRouter {
@@ -36,12 +37,16 @@ public final class BookingCallbackRouter {
     private static final String SUB = "sub";
     /// Пространство имён расписания.
     private static final String SCHEDULE = "schedule";
+    /// Пространство имён смен администраторов.
+    private static final String SHIFT = "shift";
     /// Действие возврата в главное меню.
     private static final String HOME = "home";
     /// Действие перехода к базам владельца.
     private static final String BASES = "bases";
     /// Действие перехода к администраторам.
     private static final String ADMINS = "admins";
+    /// Действие перехода к сменам.
+    private static final String SHIFTS = "shifts";
     /// Действие выбора базы.
     private static final String BASE = "base";
     /// Действие списка.
@@ -69,6 +74,8 @@ public final class BookingCallbackRouter {
 
     /// Управление базами владельцев.
     private final OwnerManagementService ownerService;
+    /// Управление сменами администраторов.
+    private final ShiftManagementService shiftService;
     /// Контроллер кнопочных переходов бронирования.
     private final BookingNavigationController navigation;
     /// Контроллер записей клиента.
@@ -93,17 +100,20 @@ public final class BookingCallbackRouter {
     /// Создаёт маршрутизатор callback-команд.
     ///
     /// @param ownerService     управление базами владельцев
+    /// @param shiftService     управление сменами администраторов
     /// @param menuController   главное меню и возврат
     /// @param navigation       переходы бронирования
     /// @param clientController записи клиента
     /// @param baseInformation  справочная информация
     /// @param scheduleController контроллер расписания
-    public BookingCallbackRouter(OwnerManagementService ownerService, BookingMenuController menuController,
+    public BookingCallbackRouter(OwnerManagementService ownerService, ShiftManagementService shiftService,
+                                 BookingMenuController menuController,
                                  BookingNavigationController navigation,
                                  BookingClientController clientController,
                                  BaseInformationService baseInformation,
                                  ScheduleController scheduleController) {
         this.ownerService = ownerService;
+        this.shiftService = shiftService;
         this.navigation = navigation;
         this.clientController = clientController;
         this.baseInformation = baseInformation;
@@ -149,6 +159,8 @@ public final class BookingCallbackRouter {
         namespaces.put(ABOUT, this::handleAbout);
         namespaces.put(MINE, clientController::handle);
         namespaces.put(SCHEDULE, scheduleController::handle);
+        namespaces.put(SHIFT, (context, bot) ->
+                shiftService.handleCallback(context.userId(), context.parts(), bot));
     }
 
     /// Регистрирует обработчики действий главного меню.
@@ -167,6 +179,8 @@ public final class BookingCallbackRouter {
                 ownerService.showAdministrators(context.userId(), bot));
         menuActions.put(SCHEDULE, (context, bot) ->
                 scheduleController.showBases(context.userId(), bot));
+        menuActions.put(SHIFTS, (context, bot) ->
+                shiftService.showMenu(context.userId(), bot));
         menuActions.put(HOME, (context, bot) ->
                 menuController.returnToMenu(context.chatId(), context.flow(), bot));
     }
