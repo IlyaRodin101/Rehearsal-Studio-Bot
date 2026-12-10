@@ -15,7 +15,9 @@ import ru.urfu.echobot.repository.BaseRepository;
 import ru.urfu.echobot.repository.BookingRepository;
 import ru.urfu.echobot.repository.RoomRepository;
 import ru.urfu.echobot.repository.SubscriptionRepository;
+import ru.urfu.echobot.repository.ShiftRepository;
 import ru.urfu.echobot.repository.UserRepository;
+import ru.urfu.echobot.service.shift.ShiftManagementService;
 
 /// Принимает сообщения мессенджера, хранит диалоги пользователей и передаёт их контроллерам.
 public final class BookingMessageProcessingService implements MessageProcessingService {
@@ -30,6 +32,8 @@ public final class BookingMessageProcessingService implements MessageProcessingS
     private final BookingTextController textController;
     /// Справочник пользователей и их ролей.
     private final UserRepository users;
+    /// Смены администраторов.
+    private final ShiftManagementService shiftService;
 
     /// Создаёт обработчик сообщений.
     ///
@@ -39,11 +43,13 @@ public final class BookingMessageProcessingService implements MessageProcessingS
     /// @param rules                  правила бронирования
     /// @param subscriptionRepository хранилище подписок
     /// @param users                  справочник пользователей и их ролей
+    /// @param shiftRepository        хранилище смен
     public BookingMessageProcessingService(BaseRepository baseRepository, RoomRepository roomRepository,
                                            BookingRepository bookingRepository, BookingRules rules,
                                            SubscriptionRepository subscriptionRepository,
-                                           UserRepository users) {
+                                           UserRepository users, ShiftRepository shiftRepository) {
         this.users = users;
+        shiftService = new ShiftManagementService(baseRepository, shiftRepository, users);
         BookingAvailabilityService availabilityService = new BookingAvailabilityService(roomRepository,
                 bookingRepository, rules);
         GenericStateMachine<BookingState, BookingEvent> stateMachine = createStateMachine();
@@ -80,7 +86,7 @@ public final class BookingMessageProcessingService implements MessageProcessingS
         SubscriptionService subscriptionService = new SubscriptionService(subscriptionRepository);
         SubscriptionController subscriptionController = new SubscriptionController(baseRepository,
                 subscriptionService, menuController, keyboards);
-        callbackRouter = new BookingCallbackRouter(ownerService, menuController, navigation,
+        callbackRouter = new BookingCallbackRouter(ownerService, shiftService, menuController, navigation,
                 clientController, baseInformation, scheduleController);
         callbackRouter.registerHotSlots(hotSlotController, subscriptionController);
         textController = new BookingTextController(ownerService, menuController, formService, confirmation);
@@ -144,6 +150,7 @@ public final class BookingMessageProcessingService implements MessageProcessingS
             users.remember(chatId, msg.username());
         }
         removeExpiredFlows();
+        shiftService.expireOffers(bot);
         BookingStep flow = flow(chatId);
         if (msg.buttonData() != null) {
             callbackRouter.handle(msg.buttonData(), chatId, flow, bot);

@@ -16,6 +16,7 @@ import ru.urfu.echobot.repository.SqliteBaseRepository;
 import ru.urfu.echobot.repository.SqliteBookingRepository;
 import ru.urfu.echobot.repository.SqliteDatabase;
 import ru.urfu.echobot.repository.SqliteRoomRepository;
+import ru.urfu.echobot.repository.SqliteShiftRepository;
 import ru.urfu.echobot.repository.SqliteSubscriptionRepository;
 import ru.urfu.echobot.repository.SqliteUserRepository;
 import ru.urfu.echobot.service.booking.BookingMessageProcessingService;
@@ -74,7 +75,8 @@ final class Application {
                 new SqliteBookingRepository(database),
                 new BookingRules(Clock.systemUTC()),
                 new SqliteSubscriptionRepository(database),
-                users);
+                users,
+                new SqliteShiftRepository(database));
     }
 
     /// Возвращает путь к файлу базы данных.
