@@ -7,6 +7,7 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
 import java.nio.file.Path;
 import java.time.DayOfWeek;
 import java.time.LocalDateTime;
+import java.util.List;
 import java.util.Map;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
@@ -28,20 +29,26 @@ final class SqliteBookingRepositoryTest {
     @TempDir
     private Path temporaryDirectory;
     private SqliteBookingRepository bookings;
+    private Base center;
+    private Base north;
     private Room firstRoom;
     private Room secondRoom;
+    private Room otherBaseRoom;
 
-    /// Создаёт базу, залы и хранилище броней.
+    /// Создаёт базы, залы и хранилище броней.
     @BeforeEach
     void setUp() {
         SqliteDatabase database = new SqliteDatabase(temporaryDirectory.resolve("bookings.db").toString());
         SqliteBaseRepository bases = new SqliteBaseRepository(database);
         SqliteRoomRepository rooms = new SqliteRoomRepository(database);
         bookings = new SqliteBookingRepository(database);
-        Base base = bases.save(new Base(0, OWNER, "Центр", "Ленина, 1", "Europe/Moscow", 2, "",
+        center = bases.save(new Base(0, OWNER, "Центр", "Ленина, 1", "Europe/Moscow", 2, "",
                 Map.of(DayOfWeek.SATURDAY, new OpeningHours(9, 24))));
-        firstRoom = rooms.save(new Room(0, base.id(), "Зал 1", false));
-        secondRoom = rooms.save(new Room(0, base.id(), "Зал 2", false));
+        north = bases.save(new Base(0, OWNER, "Север", "Ленина, 15", "Europe/Moscow", 2, "",
+                Map.of(DayOfWeek.SATURDAY, new OpeningHours(9, 24))));
+        firstRoom = rooms.save(new Room(0, center.id(), "Зал 1", false));
+        secondRoom = rooms.save(new Room(0, center.id(), "Зал 2", false));
+        otherBaseRoom = rooms.save(new Room(0, north.id(), "Зал 1", false));
     }
 
     /// Поиск находит бронь нужного зала и времени и не находит чужую.
@@ -81,6 +88,42 @@ final class SqliteBookingRepositoryTest {
 
         assertTrue(bookings.deleteByRoomAndStart(firstRoom.id(), start));
         assertFalse(bookings.deleteByRoomAndStart(firstRoom.id(), start));
+    }
+
+    /// Поиск по базе и дню возвращает брони всех залов этой базы.
+    @Test
+    void findByBaseAndDateReturnsBookingsOfAllBaseRooms() {
+        Booking first = booking(firstRoom.id(), start);
+        Booking second = booking(secondRoom.id(), otherStart.plusHours(3));
+        bookings.addIfFree(first);
+        bookings.addIfFree(second);
+
+        assertEquals(List.of(first, second), bookings.findByBaseAndDate(center.id(), start.toLocalDate()));
+    }
+
+    /// Поиск по базе и дню не возвращает брони других баз и других дней.
+    @Test
+    void findByBaseAndDateIgnoresOtherBasesAndDays() {
+        Booking own = booking(firstRoom.id(), start);
+        Booking otherBase = booking(otherBaseRoom.id(), start);
+        Booking otherDay = booking(firstRoom.id(), start.plusDays(1));
+        bookings.addIfFree(own);
+        bookings.addIfFree(otherBase);
+        bookings.addIfFree(otherDay);
+
+        assertEquals(List.of(own), bookings.findByBaseAndDate(center.id(), start.toLocalDate()));
+        assertEquals(List.of(otherBase), bookings.findByBaseAndDate(north.id(), start.toLocalDate()));
+    }
+
+    /// Поиск по базе и дню сортирует брони по времени начала.
+    @Test
+    void findByBaseAndDateSortsByStart() {
+        Booking late = booking(secondRoom.id(), start.plusHours(3));
+        Booking early = booking(firstRoom.id(), start);
+        bookings.addIfFree(late);
+        bookings.addIfFree(early);
+
+        assertEquals(List.of(early, late), bookings.findByBaseAndDate(center.id(), start.toLocalDate()));
     }
 
     /// Создаёт запись на два часа.

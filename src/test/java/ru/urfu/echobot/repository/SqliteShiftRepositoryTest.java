@@ -7,6 +7,7 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
 import java.nio.file.Path;
 import java.time.DayOfWeek;
 import java.time.LocalDate;
+import java.time.LocalDateTime;
 import java.util.EnumMap;
 import java.util.List;
 import java.util.Map;
@@ -29,6 +30,7 @@ final class SqliteShiftRepositoryTest {
 
     @TempDir
     private Path temporaryDirectory;
+    private Path databasePath;
     private SqliteBaseRepository bases;
     private SqliteShiftRepository shifts;
     private Base center;
@@ -36,7 +38,8 @@ final class SqliteShiftRepositoryTest {
 
     @BeforeEach
     void setUp() {
-        SqliteDatabase database = new SqliteDatabase(temporaryDirectory.resolve("bookings.db").toString());
+        databasePath = temporaryDirectory.resolve("bookings.db");
+        SqliteDatabase database = new SqliteDatabase(databasePath.toString());
         bases = new SqliteBaseRepository(database);
         shifts = new SqliteShiftRepository(database);
         Map<DayOfWeek, OpeningHours> schedule = new EnumMap<>(DayOfWeek.class);
@@ -111,6 +114,58 @@ final class SqliteShiftRepositoryTest {
         assertTrue(bases.deleteByIdAndOwnerId(center.id(), OWNER));
         assertTrue(shifts.findById(saved.id()).isEmpty());
         assertEquals(1, shifts.findActiveBetween(SHIFT_DATE, SHIFT_DATE).size());
+    }
+
+    /// Отметка о напоминании администратору ставится только один раз.
+    @Test
+    void claimAdminReminderIsIdempotent() {
+        Shift saved = offer(center, ADMIN).orElseThrow();
+        LocalDateTime sentAt = shiftDayEvening();
+
+        assertTrue(shifts.claimAdminReminder(saved.id(), SHIFT_DATE, sentAt));
+        assertFalse(shifts.claimAdminReminder(saved.id(), SHIFT_DATE, sentAt.plusHours(1)));
+    }
+
+    /// Отметки разных смен и разных дней не конфликтуют.
+    @Test
+    void adminRemindersOfDifferentShiftsAndDaysAreIndependent() {
+        Shift first = offer(center, ADMIN).orElseThrow();
+        Shift second = offer(north, OTHER_ADMIN).orElseThrow();
+
+        assertTrue(shifts.claimAdminReminder(first.id(), SHIFT_DATE, shiftDayEvening()));
+        assertTrue(shifts.claimAdminReminder(first.id(), SHIFT_DATE.plusDays(1), shiftDayEvening()));
+        assertTrue(shifts.claimAdminReminder(second.id(), SHIFT_DATE, shiftDayEvening()));
+        assertFalse(shifts.claimAdminReminder(second.id(), SHIFT_DATE, shiftDayEvening()));
+    }
+
+    /// Отметка владельцу идемпотентна и не конфликтует с отметкой администратора.
+    @Test
+    void ownerReminderIsIdempotentAndIndependentFromAdminReminder() {
+        Shift saved = offer(center, ADMIN).orElseThrow();
+
+        assertTrue(shifts.claimOwnerReminder(center.id(), SHIFT_DATE, shiftDayEvening()));
+        assertFalse(shifts.claimOwnerReminder(center.id(), SHIFT_DATE, shiftDayEvening()));
+        assertTrue(shifts.claimAdminReminder(saved.id(), SHIFT_DATE, shiftDayEvening()));
+    }
+
+    /// Отметки сохраняются после пересоздания репозитория на том же файле.
+    @Test
+    void reminderMarksSurviveRepositoryRecreation() {
+        Shift saved = offer(center, ADMIN).orElseThrow();
+        assertTrue(shifts.claimAdminReminder(saved.id(), SHIFT_DATE, shiftDayEvening()));
+        assertTrue(shifts.claimOwnerReminder(center.id(), SHIFT_DATE, shiftDayEvening()));
+
+        SqliteShiftRepository recreated = new SqliteShiftRepository(new SqliteDatabase(databasePath.toString()));
+
+        assertFalse(recreated.claimAdminReminder(saved.id(), SHIFT_DATE, shiftDayEvening()));
+        assertFalse(recreated.claimOwnerReminder(center.id(), SHIFT_DATE, shiftDayEvening()));
+    }
+
+    /// Возвращает вечер дня перед сменой.
+    ///
+    /// @return момент отправки напоминания
+    private LocalDateTime shiftDayEvening() {
+        return SHIFT_DATE.minusDays(1).atTime(19, 0);
     }
 
     /// Создаёт предложение смены на тестовую дату.

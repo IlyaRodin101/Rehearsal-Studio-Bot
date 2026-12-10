@@ -6,6 +6,7 @@ import java.sql.ResultSet;
 import java.sql.SQLException;
 import java.sql.Statement;
 import java.time.LocalDate;
+import java.time.LocalDateTime;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Optional;
@@ -39,6 +40,13 @@ public final class SqliteShiftRepository implements ShiftRepository {
     private static final int FOURTH_PARAMETER = 4;
     /// Позиция пятого параметра.
     private static final int FIFTH_PARAMETER = 5;
+    /// Вид отметки о напоминании администратору.
+    private static final String ADMIN_REMINDER = "ADMIN_DAY_BEFORE";
+    /// Вид отметки о напоминании владельцу.
+    private static final String OWNER_REMINDER = "OWNER_UNASSIGNED";
+    /// Запрос отметки об отправленном напоминании.
+    private static final String CLAIM_REMINDER = "INSERT OR IGNORE INTO shift_notifications"
+            + "(kind,reference_id,shift_date,sent_at) VALUES(?,?,?,?)";
 
     /// База данных, через которую выполняются запросы.
     private final SqliteDatabase database;
@@ -173,6 +181,48 @@ public final class SqliteShiftRepository implements ShiftRepository {
     @Override
     public boolean reject(long shiftId) {
         return updateStatus(shiftId, ShiftStatus.REJECTED);
+    }
+
+    /// Атомарно занимает право отправить напоминание администратору.
+    ///
+    /// @param shiftId идентификатор смены
+    /// @param date    день смены
+    /// @param sentAt  момент отправки
+    /// @return true, если напоминание ещё не отправлялось и отметка создана
+    @Override
+    public boolean claimAdminReminder(long shiftId, LocalDate date, LocalDateTime sentAt) {
+        return claim(ADMIN_REMINDER, shiftId, date, sentAt);
+    }
+
+    /// Атомарно занимает право отправить напоминание владельцу.
+    ///
+    /// @param baseId идентификатор базы
+    /// @param date   день смены
+    /// @param sentAt момент отправки
+    /// @return true, если напоминание ещё не отправлялось и отметка создана
+    @Override
+    public boolean claimOwnerReminder(long baseId, LocalDate date, LocalDateTime sentAt) {
+        return claim(OWNER_REMINDER, baseId, date, sentAt);
+    }
+
+    /// Вставляет отметку об отправке напоминания, если такой ещё нет.
+    ///
+    /// @param kind        вид напоминания
+    /// @param referenceId идентификатор смены или базы
+    /// @param date        день смены
+    /// @param sentAt      момент отправки
+    /// @return true, если отметка создана
+    private boolean claim(String kind, long referenceId, LocalDate date, LocalDateTime sentAt) {
+        try (Connection connection = database.open();
+             PreparedStatement statement = connection.prepareStatement(CLAIM_REMINDER)) {
+            statement.setString(SINGLE_PARAMETER, kind);
+            statement.setLong(SECOND_PARAMETER, referenceId);
+            statement.setString(THIRD_PARAMETER, date.toString());
+            statement.setString(FOURTH_PARAMETER, sentAt.toString());
+            return statement.executeUpdate() == 1;
+        } catch (SQLException exception) {
+            throw new IllegalStateException("Не удалось сохранить отметку о напоминании", exception);
+        }
     }
 
     /// Меняет состояние ожидающей смены.

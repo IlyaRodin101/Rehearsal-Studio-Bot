@@ -208,7 +208,7 @@ public final class BookingNavigationController {
     public void confirm(BookingCallback context, Bot bot) {
         BookingStep flow = context.flow();
         if (stateMachine.transition(flow, BookingEvent.CONFIRM_BOOKING)) {
-            boolean created = formService.confirmBooking(context.userId(), flow);
+            boolean created = formService.confirmBooking(context.userId(), flow, bot);
             flow.clearBooking();
             showConfirmationResult(context.chatId(), created, bot);
         } else {

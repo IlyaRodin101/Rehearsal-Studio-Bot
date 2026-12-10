@@ -1,5 +1,6 @@
 package ru.urfu.echobot.repository;
 
+import java.time.LocalDate;
 import java.time.LocalDateTime;
 import java.util.List;
 import java.util.Optional;
@@ -34,6 +35,13 @@ public interface BookingRepository {
     /// @param roomId идентификатор зала
     /// @return брони зала, отсортированные по времени начала
     List<Booking> findByRoom(long roomId);
+
+    /// Возвращает брони всех залов базы на указанный день по часовому поясу базы.
+    ///
+    /// @param baseId идентификатор базы
+    /// @param date   день в часовом поясе базы
+    /// @return брони, отсортированные по времени начала
+    List<Booking> findByBaseAndDate(long baseId, LocalDate date);
 
     /// Ищет бронь зала по точному времени начала.
     ///

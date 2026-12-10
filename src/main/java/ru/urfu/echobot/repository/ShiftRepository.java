@@ -1,6 +1,7 @@
 package ru.urfu.echobot.repository;
 
 import java.time.LocalDate;
+import java.time.LocalDateTime;
 import java.util.List;
 import java.util.Optional;
 import ru.urfu.echobot.model.Shift;
@@ -79,4 +80,20 @@ public interface ShiftRepository {
     /// @param shiftId идентификатор смены
     /// @return true, если смена была в состоянии предложения и отклонена
     boolean reject(long shiftId);
+
+    /// Атомарно занимает право отправить напоминание администратору.
+    ///
+    /// @param shiftId идентификатор смены
+    /// @param date    день смены
+    /// @param sentAt  момент отправки
+    /// @return true, если напоминание ещё не отправлялось и отметка создана
+    boolean claimAdminReminder(long shiftId, LocalDate date, LocalDateTime sentAt);
+
+    /// Атомарно занимает право отправить напоминание владельцу.
+    ///
+    /// @param baseId идентификатор базы
+    /// @param date   день смены
+    /// @param sentAt момент отправки
+    /// @return true, если напоминание ещё не отправлялось и отметка создана
+    boolean claimOwnerReminder(long baseId, LocalDate date, LocalDateTime sentAt);
 }
