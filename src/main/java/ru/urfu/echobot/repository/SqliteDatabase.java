@@ -76,6 +76,8 @@ public final class SqliteDatabase {
             createOpeningHoursTable(statement);
             createRoomsTable(statement);
             createBookingsTable(statement);
+            createShiftsTable(statement);
+            createShiftNotificationsTable(statement);
             createSubscriptionsTable(statement);
             createKnownUsersTable(statement);
             migrateUserRoles(statement);
@@ -133,6 +135,39 @@ public final class SqliteDatabase {
                     customer_name TEXT NOT NULL,
                     phone TEXT NOT NULL,
                     comment TEXT NOT NULL
+                )
+                """);
+    }
+
+    /// Создаёт таблицу смен администраторов.
+    ///
+    /// @param statement команда выполнения SQL
+    /// @throws SQLException если таблица не создана
+    private void createShiftsTable(Statement statement) throws SQLException {
+        statement.execute("""
+                CREATE TABLE IF NOT EXISTS shifts (
+                    id INTEGER PRIMARY KEY AUTOINCREMENT,
+                    base_id INTEGER NOT NULL REFERENCES bases(id),
+                    admin_id INTEGER NOT NULL,
+                    shift_date TEXT NOT NULL,
+                    status TEXT NOT NULL,
+                    offered_on TEXT NOT NULL
+                )
+                """);
+    }
+
+    /// Создаёт таблицу отметок об отправленных напоминаниях о сменах.
+    ///
+    /// @param statement команда выполнения SQL
+    /// @throws SQLException если таблица не создана
+    private void createShiftNotificationsTable(Statement statement) throws SQLException {
+        statement.execute("""
+                CREATE TABLE IF NOT EXISTS shift_notifications (
+                    kind TEXT NOT NULL,
+                    reference_id INTEGER NOT NULL,
+                    shift_date TEXT NOT NULL,
+                    sent_at TEXT NOT NULL,
+                    PRIMARY KEY (kind, reference_id, shift_date)
                 )
                 """);
     }
@@ -241,6 +276,11 @@ public final class SqliteDatabase {
                 + "ON bookings(room_id, start_time, end_time)");
         statement.execute("CREATE INDEX IF NOT EXISTS bookings_user_time ON bookings(user_id, start_time)");
         statement.execute("CREATE INDEX IF NOT EXISTS subscriptions_base ON subscriptions(base_id)");
+        statement.execute("CREATE INDEX IF NOT EXISTS shifts_base_date "
+                + "ON shifts(base_id, shift_date, status)");
+        statement.execute("CREATE INDEX IF NOT EXISTS shifts_admin_date "
+                + "ON shifts(admin_id, shift_date, status)");
+        statement.execute("CREATE INDEX IF NOT EXISTS shifts_date ON shifts(shift_date, status)");
         statement.execute("CREATE INDEX IF NOT EXISTS known_users_username "
                 + "ON known_users(username COLLATE NOCASE)");
         statement.execute("CREATE INDEX IF NOT EXISTS known_users_role ON known_users(role)");

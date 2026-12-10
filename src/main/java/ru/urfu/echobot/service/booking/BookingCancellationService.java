@@ -10,6 +10,8 @@ import ru.urfu.echobot.repository.BookingRepository;
 import ru.urfu.echobot.service.Button;
 import ru.urfu.echobot.service.Message;
 import ru.urfu.echobot.service.booking.BookingLookup.UpcomingBooking;
+import ru.urfu.echobot.service.shift.NoopShiftBookingNotifier;
+import ru.urfu.echobot.service.shift.ShiftBookingNotifier;
 
 /// Подтверждает и выполняет отмену будущих записей клиента и уведомляет владельца базы.
 public final class BookingCancellationService {
@@ -42,6 +44,8 @@ public final class BookingCancellationService {
     private final HotSlotNotifier notifier;
     /// Фабрика клавиатур.
     private final BookingKeyboardFactory keyboards = new BookingKeyboardFactory();
+    /// Уведомления администраторам смен.
+    private ShiftBookingNotifier shiftNotifier = new NoopShiftBookingNotifier();
 
     /// Создаёт сервис отмены с системными часами.
     ///
@@ -75,6 +79,13 @@ public final class BookingCancellationService {
         this.bookingRepository = bookingRepository;
         this.rules = rules;
         this.notifier = notifier;
+    }
+
+    /// Подключает уведомления администраторам смен.
+    ///
+    /// @param notifier уведомитель администраторов
+    public void setShiftNotifier(ShiftBookingNotifier notifier) {
+        this.shiftNotifier = notifier;
     }
 
     /// Просит клиента подтвердить отмену его будущей записи.
@@ -113,6 +124,7 @@ public final class BookingCancellationService {
             return false;
         }
         boolean free = rules.isFreeCancellation(booking.base(), booking.booking().start());
+        shiftNotifier.bookingCancelled(booking.base(), booking.room(), booking.booking(), userId, bot);
         send(bot, chatId, CANCELLED, List.of());
         if (free) {
             send(bot, chatId, TIME_IS_FREE, List.of());

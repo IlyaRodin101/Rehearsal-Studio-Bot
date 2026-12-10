@@ -8,6 +8,7 @@ import java.nio.file.Path;
 import java.time.Clock;
 import java.time.DayOfWeek;
 import java.time.Instant;
+import java.time.LocalDate;
 import java.time.LocalDateTime;
 import java.time.ZoneOffset;
 import java.util.EnumMap;
@@ -22,11 +23,14 @@ import ru.urfu.echobot.model.Base;
 import ru.urfu.echobot.model.Booking;
 import ru.urfu.echobot.model.OpeningHours;
 import ru.urfu.echobot.model.Room;
+import ru.urfu.echobot.model.Shift;
+import ru.urfu.echobot.model.ShiftStatus;
 import ru.urfu.echobot.model.UserRole;
 import ru.urfu.echobot.repository.SqliteBaseRepository;
 import ru.urfu.echobot.repository.SqliteBookingRepository;
 import ru.urfu.echobot.repository.SqliteDatabase;
 import ru.urfu.echobot.repository.SqliteRoomRepository;
+import ru.urfu.echobot.repository.SqliteShiftRepository;
 import ru.urfu.echobot.repository.SqliteSubscriptionRepository;
 import ru.urfu.echobot.repository.SqliteUserRepository;
 import ru.urfu.echobot.service.Button;
@@ -54,6 +58,7 @@ final class BookingMessageProcessingServiceTest {
     private SqliteBookingRepository bookingRepository;
     private SqliteRoomRepository roomRepository;
     private SqliteUserRepository users;
+    private SqliteShiftRepository shiftRepository;
 
     /// Creates isolated SQLite repositories and fixture bases before each test.
     @BeforeEach
@@ -64,6 +69,7 @@ final class BookingMessageProcessingServiceTest {
         roomRepository = new SqliteRoomRepository(database);
         bookingRepository = new SqliteBookingRepository(database);
         users = new SqliteUserRepository(database);
+        shiftRepository = new SqliteShiftRepository(database);
         Map<DayOfWeek, OpeningHours> schedule = new EnumMap<>(DayOfWeek.class);
         for (DayOfWeek day : DayOfWeek.values()) {
             schedule.put(day, new OpeningHours(9, 24));
@@ -78,7 +84,8 @@ final class BookingMessageProcessingServiceTest {
         roomRepository.save(new Room(0, north.id(), "Зал 1", false));
         roomRepository.save(new Room(0, north.id(), "Студия", true));
         service = new BookingMessageProcessingService(baseRepository, roomRepository, bookingRepository,
-                new BookingRules(clock), new SqliteSubscriptionRepository(database), users);
+                new BookingRules(clock), new SqliteSubscriptionRepository(database), users,
+                shiftRepository);
         bot = new DummyBot();
     }
 
@@ -145,7 +152,19 @@ final class BookingMessageProcessingServiceTest {
         service.processMessage(new Message("/start", null, List.of()), CLIENT, bot);
 
         assertTrue(lastButtons().containsAll(List.of("Забронировать", "Мои записи", "О базе",
-                "Горячие слоты", "Подписка", "Базы", "Администраторы")));
+                "Горячие слоты", "Подписка", "Базы", "Администраторы", "Смены")));
+    }
+
+    /// Владелец открывает меню смен из главного меню.
+    @Test
+    void ownerOpensShiftMenu() {
+        users.syncOwners(Set.of(CLIENT));
+
+        service.processMessage(new Message("/start", null, List.of()), CLIENT, bot);
+        press(CLIENT, "menu:shifts");
+
+        assertTrue(lastText().startsWith("Смены:"));
+        assertTrue(lastButtons().containsAll(List.of("Назначить смены", "Дни без администратора", "Назад")));
     }
 
     /// Администратор запоминается по имени и может бронировать время ближе обычного срока.
@@ -373,5 +392,16 @@ final class BookingMessageProcessingServiceTest {
         assertTrue(lastText().contains("Телефон: +79994445566"));
         assertFalse(lastText().contains("Старое имя"));
         assertFalse(lastText().contains("+79991112233"));
+    }
+
+    /// Фоновые задачи отклоняют просроченное предложение без входящего сообщения.
+    @Test
+    void scheduledTasksRejectExpiredOfferWithoutIncomingMessage() {
+        Shift offered = shiftRepository.offerIfAvailable(new Shift(0, 1, CLIENT,
+                LocalDate.of(2026, 12, 31), ShiftStatus.OFFERED, LocalDate.of(2000, 1, 1))).orElseThrow();
+
+        service.runScheduledTasks(bot);
+
+        assertEquals(ShiftStatus.REJECTED, shiftRepository.findById(offered.id()).orElseThrow().status());
     }
 }

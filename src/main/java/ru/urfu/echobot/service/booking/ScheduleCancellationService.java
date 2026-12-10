@@ -17,6 +17,8 @@ import ru.urfu.echobot.repository.RoomRepository;
 import ru.urfu.echobot.repository.UserRepository;
 import ru.urfu.echobot.service.Button;
 import ru.urfu.echobot.service.Message;
+import ru.urfu.echobot.service.shift.NoopShiftBookingNotifier;
+import ru.urfu.echobot.service.shift.ShiftBookingNotifier;
 
 /// Отменяет записи от имени администратора или владельца и уведомляет участников.
 public final class ScheduleCancellationService {
@@ -79,6 +81,8 @@ public final class ScheduleCancellationService {
     private final RussianDateFormatter formatter = new RussianDateFormatter();
     /// Формат времени начала в callback-кнопках.
     private final DateTimeFormatter callbackFormat = DateTimeFormatter.ofPattern(CALLBACK_PATTERN);
+    /// Уведомления администраторам смен.
+    private ShiftBookingNotifier shiftNotifier = new NoopShiftBookingNotifier();
 
     /// Создаёт сервис отмены записей персоналом.
     ///
@@ -97,6 +101,13 @@ public final class ScheduleCancellationService {
         this.rules = rules;
         this.users = users;
         this.notifier = notifier;
+    }
+
+    /// Подключает уведомления администраторам смен.
+    ///
+    /// @param notifier уведомитель администраторов
+    public void setShiftNotifier(ShiftBookingNotifier notifier) {
+        this.shiftNotifier = notifier;
     }
 
     /// Отменяет запись без проверки неустойки.
@@ -160,6 +171,7 @@ public final class ScheduleCancellationService {
             send(bot, cancellerId, NOT_FOUND, List.of());
             return false;
         }
+        shiftNotifier.bookingCancelled(base, room, booking, cancellerId, bot);
         notifyClient(cancellerId, base, room, booking, bot);
         notifyOwner(cancellerId, base, room, booking, bot);
         if (rules.isHotSlot(base, booking.start())) {

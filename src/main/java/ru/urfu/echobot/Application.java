@@ -16,11 +16,11 @@ import ru.urfu.echobot.repository.SqliteBaseRepository;
 import ru.urfu.echobot.repository.SqliteBookingRepository;
 import ru.urfu.echobot.repository.SqliteDatabase;
 import ru.urfu.echobot.repository.SqliteRoomRepository;
+import ru.urfu.echobot.repository.SqliteShiftRepository;
 import ru.urfu.echobot.repository.SqliteSubscriptionRepository;
 import ru.urfu.echobot.repository.SqliteUserRepository;
 import ru.urfu.echobot.service.booking.BookingMessageProcessingService;
 import ru.urfu.echobot.service.booking.BookingRules;
-import ru.urfu.echobot.service.MessageProcessingService;
 
 /// Собирает зависимости приложения и запускает Telegram-бота.
 final class Application {
@@ -50,8 +50,9 @@ final class Application {
                 return;
             }
             SqliteDatabase database = new SqliteDatabase(databasePath(configuration));
-            MessageProcessingService service = createService(database, configuration);
+            BookingMessageProcessingService service = createService(database, configuration);
             try (TelegramBot bot = new TelegramBot(token, service)) {
+                service.startScheduledTasks(bot);
                 bot.start();
             }
         } catch (Exception exception) {
@@ -64,7 +65,8 @@ final class Application {
     /// @param database      база данных SQLite
     /// @param configuration настройки приложения
     /// @return сервис обработки сообщений
-    private MessageProcessingService createService(SqliteDatabase database, Map<String, String> configuration) {
+    private BookingMessageProcessingService createService(SqliteDatabase database,
+                                                          Map<String, String> configuration) {
         Set<Long> ownerIds = parseOwnerIds(configuration.get(OWNER_IDS));
         SqliteUserRepository users = new SqliteUserRepository(database);
         users.syncOwners(ownerIds);
@@ -74,7 +76,8 @@ final class Application {
                 new SqliteBookingRepository(database),
                 new BookingRules(Clock.systemUTC()),
                 new SqliteSubscriptionRepository(database),
-                users);
+                users,
+                new SqliteShiftRepository(database));
     }
 
     /// Возвращает путь к файлу базы данных.

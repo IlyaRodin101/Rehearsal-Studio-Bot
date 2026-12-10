@@ -29,6 +29,7 @@ import ru.urfu.echobot.repository.SqliteBaseRepository;
 import ru.urfu.echobot.repository.SqliteBookingRepository;
 import ru.urfu.echobot.repository.SqliteDatabase;
 import ru.urfu.echobot.repository.SqliteRoomRepository;
+import ru.urfu.echobot.repository.SqliteShiftRepository;
 import ru.urfu.echobot.repository.SqliteSubscriptionRepository;
 import ru.urfu.echobot.repository.SqliteUserRepository;
 import ru.urfu.echobot.service.Button;
@@ -78,7 +79,7 @@ final class ScheduleFlowTest {
         users.remember(ADMIN, "anna_admin");
         users.assignRole(ADMIN, UserRole.ADMIN);
         service = new BookingMessageProcessingService(bases, rooms, bookings, new BookingRules(clock),
-                subscriptions, users);
+                subscriptions, users, new SqliteShiftRepository(database));
         bot = new DummyBot();
     }
 
