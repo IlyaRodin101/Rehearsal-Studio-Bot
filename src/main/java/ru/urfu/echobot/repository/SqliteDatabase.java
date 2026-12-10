@@ -77,6 +77,7 @@ public final class SqliteDatabase {
             createRoomsTable(statement);
             createBookingsTable(statement);
             createShiftsTable(statement);
+            createShiftNotificationsTable(statement);
             createSubscriptionsTable(statement);
             createKnownUsersTable(statement);
             migrateUserRoles(statement);
@@ -151,6 +152,22 @@ public final class SqliteDatabase {
                     shift_date TEXT NOT NULL,
                     status TEXT NOT NULL,
                     offered_on TEXT NOT NULL
+                )
+                """);
+    }
+
+    /// Создаёт таблицу отметок об отправленных напоминаниях о сменах.
+    ///
+    /// @param statement команда выполнения SQL
+    /// @throws SQLException если таблица не создана
+    private void createShiftNotificationsTable(Statement statement) throws SQLException {
+        statement.execute("""
+                CREATE TABLE IF NOT EXISTS shift_notifications (
+                    kind TEXT NOT NULL,
+                    reference_id INTEGER NOT NULL,
+                    shift_date TEXT NOT NULL,
+                    sent_at TEXT NOT NULL,
+                    PRIMARY KEY (kind, reference_id, shift_date)
                 )
                 """);
     }

@@ -14,6 +14,8 @@ import ru.urfu.echobot.repository.BaseRepository;
 import ru.urfu.echobot.repository.BookingRepository;
 import ru.urfu.echobot.repository.RoomRepository;
 import ru.urfu.echobot.repository.UserRepository;
+import ru.urfu.echobot.service.shift.NoopShiftBookingNotifier;
+import ru.urfu.echobot.service.shift.ShiftBookingNotifier;
 
 /// Обрабатывает ввод контактных данных и создаёт бронирование.
 public final class BookingFormService {
@@ -40,6 +42,8 @@ public final class BookingFormService {
     private final PhoneNormalizer phoneNormalizer = new PhoneNormalizer();
     /// Фабрика клавиатур.
     private final BookingKeyboardFactory keyboards = new BookingKeyboardFactory();
+    /// Уведомления администраторам смен.
+    private ShiftBookingNotifier shiftNotifier = new NoopShiftBookingNotifier();
 
     /// Создаёт обработчик формы бронирования.
     ///
@@ -119,15 +123,30 @@ public final class BookingFormService {
     ///
     /// @param userId идентификатор пользователя
     /// @param flow   заполненное состояние диалога
+    /// @param bot    бот для уведомления администратора смены
     /// @return true, если бронь сохранена
-    public boolean confirmBooking(long userId, BookingStep flow) {
+    public boolean confirmBooking(long userId, BookingStep flow, Bot bot) {
         LocalDateTime start = flow.bookingDate.atTime(flow.startHour, 0);
         Base base = baseRepository.findById(flow.baseId).orElse(null);
         Room room = roomRepository.findById(flow.roomId).orElse(null);
-        return base != null && room != null && room.active() && room.baseId() == base.id()
-                && rules.canBook(base, start, flow.hours, users.roleOf(userId).isStaff())
-                && bookingRepository.addIfFree(new Booking(flow.roomId, userId, start, flow.hours,
-                flow.name, flow.phone, flow.comment == null ? "" : flow.comment));
+        if (base == null || room == null || !room.active() || room.baseId() != base.id()
+                || !rules.canBook(base, start, flow.hours, users.roleOf(userId).isStaff())) {
+            return false;
+        }
+        Booking booking = new Booking(flow.roomId, userId, start, flow.hours,
+                flow.name, flow.phone, flow.comment == null ? "" : flow.comment);
+        if (!bookingRepository.addIfFree(booking)) {
+            return false;
+        }
+        shiftNotifier.bookingCreated(base, room, booking, bot);
+        return true;
+    }
+
+    /// Подключает уведомления администраторам смен.
+    ///
+    /// @param notifier уведомитель администраторов
+    public void setShiftNotifier(ShiftBookingNotifier notifier) {
+        this.shiftNotifier = notifier;
     }
 
     /// Удаляет все введённые клиентом сведения.

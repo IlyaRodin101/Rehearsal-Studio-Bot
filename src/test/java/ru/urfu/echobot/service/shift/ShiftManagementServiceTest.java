@@ -20,7 +20,9 @@ import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
 import ru.urfu.echobot.bot.DummyBot;
 import ru.urfu.echobot.model.Base;
+import ru.urfu.echobot.model.Booking;
 import ru.urfu.echobot.model.OpeningHours;
+import ru.urfu.echobot.model.Room;
 import ru.urfu.echobot.model.Shift;
 import ru.urfu.echobot.model.ShiftStatus;
 import ru.urfu.echobot.model.UserRole;
@@ -208,6 +210,26 @@ final class ShiftManagementServiceTest {
 
         assertEquals("Предложение смены не найдено.", lastTextTo(OLEG));
         assertEquals(ShiftStatus.OFFERED, shifts.findById(offered.id()).orElseThrow().status());
+    }
+
+    /// Назначенная и принятая смена получает уведомления о брони и её отмене.
+    @Test
+    void acceptedShiftReceivesBookingAndCancellation() {
+        press(OWNER, "shift:assign");
+        press(OWNER, "shift:pick:" + ANNA);
+        Shift offered = shifts.findOffered().getFirst();
+        press(ANNA, "shift:accept:" + offered.id());
+        Shift accepted = shifts.findById(offered.id()).orElseThrow();
+        Room room = new Room(1, center.id(), "Зал 1", false);
+        Booking booking = new Booking(room.id(), 42, accepted.date().atTime(18, 0), 2,
+                "Анна", "+79991234567", "");
+        ShiftBookingNotifier notifier = new ShiftBookingNotifierService(shifts);
+
+        notifier.bookingCreated(center, room, booking, bot);
+        assertTrue(lastTextTo(ANNA).startsWith("Новая бронь на сегодня:"));
+
+        notifier.bookingCancelled(center, room, booking, 42, bot);
+        assertTrue(lastTextTo(ANNA).startsWith("Отменена бронь на сегодня:"));
     }
 
     /// Создаёт предложение смены напрямую в хранилище.

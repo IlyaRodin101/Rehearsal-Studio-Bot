@@ -4,6 +4,7 @@ import java.sql.Connection;
 import java.sql.PreparedStatement;
 import java.sql.ResultSet;
 import java.sql.SQLException;
+import java.time.LocalDate;
 import java.time.LocalDateTime;
 import java.util.ArrayList;
 import java.util.List;
@@ -42,6 +43,23 @@ public final class SqliteBookingRepository implements BookingRepository {
     private static final int CONFLICT_END_PARAMETER = 2;
     /// Позиция начала проверяемого промежутка в запросе пересечения.
     private static final int CONFLICT_START_PARAMETER = 3;
+    /// Позиция базы в запросе броней базы за день.
+    private static final int BASE_DAY_BASE_PARAMETER = 1;
+    /// Позиция начала дня в запросе броней базы за день.
+    private static final int BASE_DAY_FROM_PARAMETER = 2;
+    /// Позиция начала следующего дня в запросе броней базы за день.
+    private static final int BASE_DAY_TO_PARAMETER = 3;
+    /// Запрос броней всех залов базы за день.
+    private static final String SELECT_BASE_DAY = """
+            SELECT b.room_id, b.user_id, b.start_time, b.hours,
+                   b.customer_name, b.phone, b.comment
+            FROM bookings b
+            JOIN rooms r ON r.id = b.room_id
+            WHERE r.base_id = ?
+              AND b.start_time >= ?
+              AND b.start_time < ?
+            ORDER BY b.start_time, b.id
+            """;
 
     /// База данных, через которую выполняются запросы.
     private final SqliteDatabase database;
@@ -105,6 +123,30 @@ public final class SqliteBookingRepository implements BookingRepository {
     @Override
     public List<Booking> findByRoom(long roomId) {
         return find("SELECT * FROM bookings WHERE room_id=? ORDER BY start_time,id", roomId);
+    }
+
+    /// Возвращает брони всех залов базы на указанный день по часовому поясу базы.
+    ///
+    /// @param baseId идентификатор базы
+    /// @param date   день в часовом поясе базы
+    /// @return брони, отсортированные по времени начала
+    @Override
+    public List<Booking> findByBaseAndDate(long baseId, LocalDate date) {
+        try (Connection connection = database.open();
+             PreparedStatement statement = connection.prepareStatement(SELECT_BASE_DAY)) {
+            statement.setLong(BASE_DAY_BASE_PARAMETER, baseId);
+            statement.setString(BASE_DAY_FROM_PARAMETER, date.atStartOfDay().toString());
+            statement.setString(BASE_DAY_TO_PARAMETER, date.plusDays(1).atStartOfDay().toString());
+            try (ResultSet rows = statement.executeQuery()) {
+                List<Booking> bookings = new ArrayList<>();
+                while (rows.next()) {
+                    bookings.add(readBooking(rows));
+                }
+                return bookings;
+            }
+        } catch (SQLException exception) {
+            throw new IllegalStateException("Не удалось прочитать брони базы за день", exception);
+        }
     }
 
     /// Ищет бронь зала по точному времени начала.
